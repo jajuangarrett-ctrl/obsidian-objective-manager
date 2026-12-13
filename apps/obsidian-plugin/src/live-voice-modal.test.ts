@@ -130,14 +130,14 @@ function setup(tasks = [task("a", "Budget review")], laneHost = false,
   const host = options.dialog ? documentFixture.body.createDiv({ cls: "fjg-objective-workspace-shell" }) : undefined;
   const scoped = options.scope ? {
     objective: { id: tasks[0].record.task_id, observedPath: tasks[0].taskFile.path, title: tasks[0].record.title },
-    workspace: { snapshot: vi.fn(), readSource: vi.fn() },
+    workspace: { snapshot: vi.fn(), readSource: vi.fn(), openSource: vi.fn(async () => {}) },
     host: host as unknown as HTMLElement,
   } : undefined;
   const modal = new LiveVoiceModal({ workspace } as never, plugin as never, () => "", released, scoped);
   modal.open();
   const root = modal.contentEl as unknown as Element;
   const input = root.all().find(el => el.tag === "input")!;
-  return { modal, root, input, plugin, released, workspace, leaves, nextOpen, nativeRoot, peer, host, allocate, setActive: (leaf?: Leaf) => { active = leaf; } };
+  return { modal, root, input, plugin, released, workspace, leaves, nextOpen, nativeRoot, peer, host, scoped, allocate, setActive: (leaf?: Leaf) => { active = leaf; } };
 }
 describe("typed messages in the shared voice panel", () => {
   it("opens a composer without connecting, then starts text-only on explicit submit", async () => {
@@ -618,5 +618,63 @@ describe("objective-scoped chat beside files", () => {
     expect(input.value).toBe("Same chat");
     expect(host!.classes.has("fjg-live-inline-wide")).toBe(false);
     modal.close();
+  });
+});
+
+describe("Answer with sources", () => {
+  it("opens on the unchanged Find mode and produces source buttons only for verified reads", async () => {
+    let callbacks: any;
+    const session = { active: true, acceptingText: true, textOnly: true, prepareTextInput: vi.fn(), dispose: vi.fn(),
+      end: vi.fn(), start: vi.fn(async () => callbacks.state("connected", "Ready")), sendText: vi.fn(() => true) };
+    vi.mocked(DashboardLiveSession).mockImplementation(function (_audio, cb) { callbacks = cb; return session as never; });
+    const { root, modal, plugin, workspace } = setup([task("a", "Budget review", { notes: "May 6 is the review date." })]);
+    const find = root.all().find(el => el.text === "Find files")!;
+    const mode = root.all().find(el => el.text === "Answer with sources")!;
+    expect(find.attributes["aria-pressed"]).toBe("true");
+    mode.handlers.get("click")!();
+    expect(plugin.resolveOpenAiApiKey).not.toHaveBeenCalled();
+    await modal.start("text");
+    expect(mode.disabled).toBe(true);
+    expect(vi.mocked(DashboardLiveSession).mock.calls.at(-1)?.[3]).toBe(true);
+    const invoke = (name: string, payload: object) => callbacks.execute(name, JSON.stringify(payload), "test");
+    await expect(invoke("open_task", { task_id: "a" })).rejects.toThrow(/cannot change or open/);
+    await expect(invoke("change_task", { task_id: "a", operation: "due" })).rejects.toThrow(/cannot change or open/);
+    const read = await invoke("read_task", { task_id: "a" });
+    expect(read.source_id).toBe("S1");
+    await expect(invoke("publish_answer", { answer: "It is June 9", sources: [{ source_id: read.source_id, quote: "June 9" }] })).rejects.toThrow(/exact quote/);
+    await invoke("publish_answer", { answer: "The review is May 6.", sources: [{ source_id: read.source_id, quote: "May 6 is the review date." }] });
+    expect(root.all().map(el => el.text)).toContain("The review is May 6.");
+    const reference = root.all().find(el => el.attributes["aria-label"] === "Open source: Budget review")!;
+    expect(workspace.getLeaf).not.toHaveBeenCalled();
+    const opener = vi.spyOn(modal as any, "openObjective").mockResolvedValue(undefined);
+    reference.handlers.get("click")!();
+    expect(opener).toHaveBeenCalledWith("a", "reference");
+    callbacks.state("ended", "Done");
+    expect(mode.disabled).toBe(false);
+  });
+
+  it("keeps scoped answers inside their original objective and shows when evidence is missing", async () => {
+    let callbacks: any;
+    const session = { active: true, acceptingText: true, textOnly: true, prepareTextInput: vi.fn(), dispose: vi.fn(),
+      end: vi.fn(), start: vi.fn(async () => callbacks.state("connected", "Ready")) };
+    vi.mocked(DashboardLiveSession).mockImplementation(function (_audio, cb) { callbacks = cb; return session as never; });
+    const { root, modal, scoped } = setup(undefined, false, {scope: true});
+    root.all().find(el => el.text === "Answer with sources")!.handlers.get("click")!();
+    await modal.start("text");
+    expect(vi.mocked(DashboardLiveSession).mock.calls.at(-1)?.slice(2)).toEqual([true, true]);
+    const invoke = (name: string, payload: object) => callbacks.execute(name, JSON.stringify(payload), "test");
+    await expect(invoke("read_task", { task_id: "another" })).rejects.toThrow(/cannot change or open/);
+    await expect(invoke("read_current_objective", { task_id: "another" })).rejects.toThrow(/Invalid objective/);
+    await invoke("publish_answer", {answer: "", sources: []});
+    expect(root.all().some(el => el.text.includes("couldn’t verify"))).toBe(true);
+    const file = {relativePath:"Subfolder/Exact.md", extension:"md", size:35, revision:"1"};
+    scoped!.workspace.snapshot.mockResolvedValue({files:[file]});
+    scoped!.workspace.readSource.mockResolvedValue(new TextEncoder().encode("The meeting begins at ten.").buffer);
+    await expect(invoke("read_objective_file", {relative_path:"Elsewhere.md", offset:0})).rejects.toThrow(/Not found/);
+    const read = await invoke("read_objective_file", {relative_path:file.relativePath, offset:0});
+    await invoke("publish_answer", {answer:"It begins at ten.", sources:[{source_id:read.source_id,quote:"begins at ten"}]});
+    expect(scoped!.workspace.openSource).not.toHaveBeenCalled();
+    root.all().find(el => el.attributes["aria-label"] === "Open source: Subfolder/Exact.md")!.handlers.get("click")!();
+    expect(scoped!.workspace.openSource).toHaveBeenCalledWith(scoped!.objective,file.relativePath);
   });
 });

@@ -1,3 +1,7 @@
+## 0.30.60
+
+- Add **Answer with sources** beside the default **Find files** mode in Talk to Vault, including scoped objective and action chat. Answers are read-only and show clickable evidence; a source opens only when selected. End the current conversation before switching modes.
+
 ## 0.30.59
 
 - Review and save an action from a linked capture without moving or copying the original Markdown bullet.

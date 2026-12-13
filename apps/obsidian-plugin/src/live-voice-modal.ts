@@ -1,3 +1,4 @@
+import { AnswerEvidence, answerReadAllowed, mountAnswerModes, type CitedAnswer, type LiveAnswerMode } from "./live-answer";
 import { mountSpokenReplies } from "./spoken-replies";
 import { OBJECTIVE_CARD_VIEW } from "./objective-card-view-type";
 import { Modal, Platform, type App, type WorkspaceLeaf } from "obsidian";
@@ -18,6 +19,9 @@ const typingDisclosure = "Sending starts a paid OpenAI session using your saved 
 
 export class LiveVoiceModal extends Modal {
   private session?: DashboardLiveSession;
+  private answerMode: LiveAnswerMode = "find";
+  private lockAnswerMode?: (locked: boolean) => void;
+  private answerEvidence?: AnswerEvidence;
   private closed = false;
   private muted = false;
   private surface: "chat" | "docking" | "workspace" = "chat";
@@ -65,7 +69,7 @@ export class LiveVoiceModal extends Modal {
   private lastText?: HTMLElement;
 
   constructor(app: App, private plugin: FjgTaskManagerPlugin, private context: () => string, private released: () => void,
-    private objectiveChat?: { objective: LiveObjectiveScope; workspace: Pick<ReviewWorkspace, "snapshot" | "readSource">; host?: HTMLElement }) { super(app); }
+    private objectiveChat?: { objective: LiveObjectiveScope; workspace: Pick<ReviewWorkspace, "snapshot" | "readSource"> & { openSource?: (target: LiveObjectiveScope, path: string) => Promise<void> }; host?: HTMLElement }) { super(app); }
 
   matchesObjective(scope?: LiveObjectiveScope): boolean {
     const current = this.objectiveChat?.objective;
@@ -80,6 +84,11 @@ export class LiveVoiceModal extends Modal {
     this.rendered = true;
     const root = this.contentEl;
     if (this.objectiveChat) root.addClass("fjg-live-objective-chat");
+    this.lockAnswerMode = mountAnswerModes(root, mode => {
+      this.answerMode = mode;
+      this.coverage?.empty();
+      this.sources?.empty();
+    });
     const info = root.createDiv({ cls: "fjg-live-info" });
     info.createEl("p", { text: this.objectiveChat
       ? `${this.objectiveChat.objective.title} · Read-only · This ${this.objectiveChat.objective.actionId ? "action" : "objective"} and its Files folder only`
@@ -175,7 +184,7 @@ export class LiveVoiceModal extends Modal {
     if (!text) { this.status.setText("Type a message before sending."); this.textInput.focus(); return; }
     if (this.session?.active) {
       this.lastText = undefined;
-      if (this.session.sendText(text)) this.textInput.value = "";
+      if (this.session.sendText(text)) { this.answerEvidence?.clear(); this.textInput.value = ""; }
       else if (this.session.active) this.status.setText("Wait for the current request to finish before sending another message.");
       return;
     }
@@ -193,6 +202,9 @@ export class LiveVoiceModal extends Modal {
     this.lastSpeaker = "";
     this.lastText = undefined;
     let session: DashboardLiveSession;
+    const evidence = this.answerEvidence = this.answerMode === "answer" ? new AnswerEvidence() : undefined;
+    this.lockAnswerMode?.(true);
+    let publishedAnswer = false;
     const chat = this.objectiveChat;
     const scoped = chat ? new LiveObjectiveFiles(chat.objective, chat.workspace, id => this.plugin.workspaceService.getById(id),
       () => !this.closed && session.active && this.session === session) : undefined;
@@ -203,10 +215,55 @@ export class LiveVoiceModal extends Modal {
     (taskId) => this.openObjective(taskId, "voice", () => session.active && this.session === session));
     session = new DashboardLiveSession(this.audio, {
       state: (state, message) => { if (this.session === session) this.setState(state, message); },
-      busy: busy => { if (!this.closed && this.session === session) this.textButton.disabled = busy; },
-      transcript: (speaker, delta) => { if (this.session === session) this.addTranscript(speaker, delta); },
+      busy: busy => {
+        if (this.closed || this.session !== session) return;
+        this.textButton.disabled = busy;
+        if (evidence && this.state === "connected") {
+          if (busy) { publishedAnswer = false; this.coverage.setText("Looking for supporting sources…"); }
+          else this.coverage.setText(publishedAnswer ? "" : "No verified answer was returned. Try a more specific question.");
+        }
+      },
+      transcript: (speaker, delta) => { if (this.session === session && (!evidence || speaker === "You")) this.addTranscript(speaker, delta); },
       execute: async (name, args, id) => {
         if (this.closed || this.session !== session) throw new Error("Conversation ended.");
+        if (evidence) {
+          if (name === "publish_answer") {
+            if (!session.active) throw Error("Conversation ended.");
+            const answer = evidence.publish(args);
+            publishedAnswer = true;
+            this.renderCitedAnswer(answer);
+            return { published: true, verified: answer.sources.length > 0, answer: answer.answer };
+          }
+          if (!answerReadAllowed(name, !!scoped)) throw Error("Answer mode cannot change or open files. Tap a source to open it.");
+          const result = (scoped ? await scoped.execute(name, args) : await tools!.execute(name, args, id)) as Record<string, unknown>;
+          if (this.closed || this.session !== session || !session.active) throw Error("Conversation ended.");
+          if (name === "read_task" && typeof result.task_id === "string" && typeof result.title === "string") {
+            const taskId = result.task_id;
+            return evidence.read(result, result.title, () => this.openObjective(taskId, "reference"));
+          }
+          if (name === "read_current_objective" && chat) {
+            return evidence.read(result, chat.objective.title, async () => {
+              const task = this.plugin.workspaceService.getById(chat.objective.id);
+              if (task.taskFile.path !== chat.objective.observedPath) throw Error("This objective moved.");
+              if (chat.objective.actionId && task.record.subtasks.filter(action => action.id === chat.objective.actionId).length !== 1)
+                throw Error("This action is no longer available.");
+              if (chat.host?.isConnected) { this.minimizeObjectiveChat(); return; }
+              if (chat.objective.actionId) throw Error("The action workspace has closed.");
+              return this.openObjective(chat.objective.id, "reference");
+            });
+          }
+          if (name === "read_objective_file" && chat && typeof result.relative_path === "string"
+              && typeof result.text === "string" && result.text.trim() && chat.workspace.openSource) {
+            const path = result.relative_path;
+            return evidence.read(result, path, async () => {
+              await chat.workspace.openSource!(chat.objective, path);
+              const current = this.activePeer(true);
+              if (current) this.browsePeer = current;
+              this.updatePeerControls();
+            });
+          }
+          return result;
+        }
         if (scoped) return scoped.execute(name, args);
         const result = await tools!.execute(name, args, id);
         if (!this.closed && this.session === session && (name === "find_tasks" || name === "read_task")) {
@@ -227,7 +284,7 @@ export class LiveVoiceModal extends Modal {
         }
         return result;
       }
-    }, !!scoped);
+    }, !!scoped, !!evidence);
     this.session = session;
     // Preserve the explicit Send user gesture before the asynchronous saved-key lookup.
     try { if (inputMode === "text") session.prepareTextInput(); }
@@ -275,6 +332,30 @@ export class LiveVoiceModal extends Modal {
       vv?.removeEventListener("scroll", update);
       this.stopViewport = undefined;
     };
+  }
+
+  private renderCitedAnswer(answer: CitedAnswer): void {
+    this.sources.empty();
+    this.sources.createEl("p", { text: "Answer with sources", cls: "fjg-live-answer-heading" });
+    if (!answer.sources.length) {
+      this.sources.createEl("p", { text: "I couldn’t verify an answer in the sources available to this chat." });
+      return;
+    }
+    this.sources.createEl("p", { text: answer.answer, cls: "fjg-live-answer-copy" });
+    const list = this.sources.createEl("ol");
+    for (const source of answer.sources) {
+      const item = list.createEl("li");
+      const button = item.createEl("button", { text: source.title, attr: { type: "button", "aria-label": `Open source: ${source.title}` } });
+      button.addEventListener("click", () => {
+        if (this.closed || button.disabled) return;
+        button.disabled = true;
+        void source.open().catch(() => {
+          if (!this.closed) this.status.setText("That source changed or could not open. Ask again to get a current reference.");
+        }).finally(() => { button.disabled = false; });
+      });
+      item.createEl("blockquote", { text: source.quote, cls: "fjg-live-answer-quote" });
+    }
+    if (this.sources.parentElement) this.sources.parentElement.scrollTop = this.sources.offsetTop;
   }
 
   private async openObjective(taskId: string, _origin: "voice" | "reference", active: () => boolean = () => true): Promise<void> {
@@ -640,6 +721,7 @@ export class LiveVoiceModal extends Modal {
   private setState(state: LiveState, message: string): void {
     if (this.closed) return;
     this.state = state;
+    this.lockAnswerMode?.(["connecting", "connected", "ending"].includes(state));
     this.contentEl.dataset.state = state;
     this.status.setText(message);
     this.status.dataset.state = state;

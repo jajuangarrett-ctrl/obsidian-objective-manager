@@ -292,3 +292,11 @@ it("exposes only scoped read tools for an objective chat, leaving global Talk to
   expect(liveRequest("offer", "backend", "data").session.delegation.responses.tools.map(tool => tool.name))
     .toEqual(expect.arrayContaining(["change_task", "set_action_due"]));
 });
+
+it("advertises only read and verified answer tools in Answer mode", () => {
+  const global = liveRequest("offer", "backend", "data", false, true).session;
+  expect(global.delegation.responses.tools.map(tool => tool.name)).toEqual(["find_tasks", "read_task", "publish_answer"]);
+  const scoped = liveRequest("offer", "backend", "data", true, true).session;
+  expect(scoped.delegation.responses.tools.map(tool => tool.name)).toEqual(["read_current_objective", "list_objective_files", "read_objective_file", "publish_answer"]);
+  expect(scoped.delegation.responses.instructions).toContain("owned files");
+});

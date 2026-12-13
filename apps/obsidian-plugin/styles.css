@@ -2876,3 +2876,11 @@ body:has(> .menu:not([hidden]):not(.is-hidden)) .fjg-live-workspace-switch { vis
 .fjg-related-captures-content p { margin-block: 5px; }
 .fjg-related-capture-source { display: block; font-size: var(--font-ui-smaller); color: var(--text-muted); }
 .is-mobile .fjg-related-captures button { min-height: 44px; white-space: normal; }
+
+.fjg-live-answer-modes { display: flex; flex-wrap: wrap; gap: var(--size-2-2, 6px); }
+.fjg-live-answer-modes button { min-height: 36px; padding-inline: 10px; }
+body.is-mobile .fjg-live-answer-modes button { min-height: 44px; touch-action: manipulation; }
+.fjg-live-answer-modes button[aria-pressed="true"] { color: var(--text-on-accent); background: var(--interactive-accent); }
+.fjg-live-answer-heading { font-weight: 700; }
+.fjg-live-answer-copy { white-space: pre-wrap; }
+.fjg-live-answer-quote { margin: 6px 0 10px; overflow-wrap: anywhere; color: var(--text-muted); }
