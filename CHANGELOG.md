@@ -1,3 +1,7 @@
+## 0.30.64 — Compact Talk to Vault controls
+
+In Talk to Vault, use **Hide controls** to free chat space without ending the session or hiding the composer. **Show controls** brings back microphone, speech and session actions. **Copy answer** copies the displayed answer with numbered source names and quotes, without opening the sources.
+
 ## 0.30.63
 
 - **Find files** now defaults to GPT-6.3 Astra with High reasoning and a larger response budget, matching **Answer with sources**. Migrates the previous stock Terra lookup configuration without overwriting other custom models. Lookup and answer controls stay independent, and capture and speech models are unchanged.

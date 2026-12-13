@@ -1,3 +1,4 @@
+import { mountChatControls, mountCopyAnswer } from "./chat-controls";
 import { AnswerEvidence, answerReadAllowed, mountAnswerModes, type CitedAnswer, type LiveAnswerMode } from "./live-answer";
 import { mountSpokenReplies } from "./spoken-replies";
 import { OBJECTIVE_CARD_VIEW } from "./objective-card-view-type";
@@ -95,8 +96,8 @@ export class LiveVoiceModal extends Modal {
       ? `${this.objectiveChat.objective.title} · Read-only · This ${this.objectiveChat.objective.actionId ? "action" : "objective"} and its Files folder only`
       : "Ask about your objectives or say what to change. Clear requests save immediately.", cls: "fjg-live-intro" });
     info.createEl("p", { text: microphoneDisclosure, cls: "fjg-live-caption" });
-    this.status = root.createEl("p", { text: "Microphone off — press Start conversation", cls: "fjg-live-status", attr: { role: "status", "aria-live": "polite" } });
-    const controls = root.createDiv({ cls: "fjg-live-controls" });
+    const { status, controls } = mountChatControls(root, "fjg-live-status", "fjg-live-controls", "Microphone off — press Start conversation");
+    this.status = status;
     this.startButton = controls.createEl("button", { text: "Start conversation", cls: "mod-cta" });
     this.startButton.addEventListener("click", () => void this.start());
     this.muteButton = controls.createEl("button", { text: "Mute microphone", attr: { "aria-pressed": "false" } });
@@ -342,14 +343,17 @@ export class LiveVoiceModal extends Modal {
   }
 
   private renderCitedAnswer(answer: CitedAnswer): void {
-    this.sources.empty();
-    this.sources.createEl("p", { text: "Answer with sources", cls: "fjg-live-answer-heading" });
+    const card = this.sources.createEl("section", { cls: "fjg-live-cited-answer" });
+    const head = card.createDiv({ cls: "fjg-chat-answer-heading" });
+    head.createEl("p", { text: "Answer with sources", cls: "fjg-live-answer-heading" });
+    if (answer.answer.trim()) mountCopyAnswer(head, answer.answer, answer.sources.map(({ title, quote }) => ({ label: title, quote })));
+    for (const old of Array.from(this.sources.children).slice(0, -20)) old.remove();
     if (!answer.sources.length) {
-      this.sources.createEl("p", { text: "I couldn’t verify an answer in the sources available to this chat." });
+      card.createEl("p", { text: "I couldn’t verify an answer in the sources available to this chat." });
       return;
     }
-    this.sources.createEl("p", { text: answer.answer, cls: "fjg-live-answer-copy" });
-    const list = this.sources.createEl("ol");
+    card.createEl("p", { text: answer.answer, cls: "fjg-live-answer-copy" });
+    const list = card.createEl("ol");
     for (const source of answer.sources) {
       const item = list.createEl("li");
       const button = item.createEl("button", { text: source.title, attr: { type: "button", "aria-label": `Open source: ${source.title}` } });
@@ -362,7 +366,7 @@ export class LiveVoiceModal extends Modal {
       });
       item.createEl("blockquote", { text: source.quote, cls: "fjg-live-answer-quote" });
     }
-    if (this.sources.parentElement) this.sources.parentElement.scrollTop = this.sources.offsetTop;
+    if (this.sources.parentElement) this.sources.parentElement.scrollTop = card.offsetTop;
   }
 
   private async openObjective(taskId: string, _origin: "voice" | "reference", active: () => boolean = () => true): Promise<void> {

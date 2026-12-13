@@ -2884,3 +2884,21 @@ body.is-mobile .fjg-live-answer-modes button { min-height: 44px; touch-action: m
 .fjg-live-answer-heading { font-weight: 700; }
 .fjg-live-answer-copy { white-space: pre-wrap; }
 .fjg-live-answer-quote { margin: 6px 0 10px; overflow-wrap: anywhere; color: var(--text-muted); }
+
+/* Keep the voice controls optional without disturbing chat or the note pane. */
+.fjg-chat-control-bar { display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; min-width:0; flex:none; }
+.fjg-chat-control-bar > [role="status"] { flex:1 1 7em; min-width:0; margin:0; padding:4px 7px; font-size:var(--font-ui-small, 13px); overflow-wrap:anywhere; }
+.fjg-chat-control-actions { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
+.fjg-chat-control-actions button, .fjg-chat-copy-answer {
+    min-width:44px; min-height:44px; height:auto; padding:4px 8px;
+    font-size:var(--font-ui-small, 13px); white-space:normal; touch-action:manipulation;
+}
+.fjg-chat-control-panel[hidden] { display:none !important; }
+.fjg-chat-control-panel:not([hidden]) { gap:4px; margin-block:4px; }
+.fjg-chat-control-panel button { font-size:var(--font-ui-small, 13px); }
+.fjg-chat-answer-heading { display:flex; align-items:center; flex-wrap:wrap; gap:3px 8px; }
+.fjg-chat-answer-heading > :is(h3,strong,p) { flex:1 1 8em; margin:0; }
+.fjg-chat-copy-feedback:empty { display:none; }
+.fjg-chat-copy-feedback { font-size:var(--font-ui-small, 13px); color:var(--text-muted); }
+.fjg-chat-copy-buffer { position:fixed; inset:0 auto auto 0; opacity:0; pointer-events:none; width:1px; height:1px; font-size:16px; }
+.fjg-chat-manual-copy { width:100%; font-size:16px; }

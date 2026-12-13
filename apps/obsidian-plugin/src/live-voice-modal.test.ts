@@ -711,6 +711,24 @@ describe("Answer with sources", () => {
     await expect(invoke("publish_answer", { answer: "It is June 9", sources: [{ source_id: read.source_id, quote: "June 9" }] })).rejects.toThrow(/exact quote/);
     await invoke("publish_answer", { answer: "The review is May 6.", sources: [{ source_id: read.source_id, quote: "May 6 is the review date." }] });
     expect(root.all().map(el => el.text)).toContain("The review is May 6.");
+    const next = await invoke("read_task", { task_id: "a" });
+    await invoke("publish_answer", { answer: "Confirmed [1].", sources: [{ source_id: next.source_id, quote: "May 6 is the review date." }] });
+    expect(root.all().filter(el => el.text === "Copy answer")).toHaveLength(2);
+    const toggle = root.all().find(el => el.text === "Hide controls")!;
+    const group = root.all().find(el => el.attributes.id === toggle.attributes["aria-controls"])!;
+    toggle.handlers.get("click")!();
+    expect(group.hidden).toBe(true);
+    expect(mode.disabled).toBe(true);
+    expect(root.all().some(el => el.text === "Confirmed [1].")).toBe(true);
+    const copy = root.all().filter(el => el.text === "Copy answer").at(-1)!;
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    copy.documentOverride = { defaultView: { navigator: { clipboard: { writeText } } } };
+    await copy.handlers.get("click")!();
+    expect(writeText).toHaveBeenCalledWith("Confirmed [1].\n\nSources\n[1] Budget review\nMay 6 is the review date.");
+    expect(session.end).not.toHaveBeenCalled();
+    toggle.handlers.get("click")!();
+    expect(group.hidden).toBe(false);
+
     const reference = root.all().find(el => el.attributes["aria-label"] === "Open source: Budget review")!;
     expect(workspace.getLeaf).not.toHaveBeenCalled();
     const opener = vi.spyOn(modal as any, "openObjective").mockResolvedValue(undefined);
