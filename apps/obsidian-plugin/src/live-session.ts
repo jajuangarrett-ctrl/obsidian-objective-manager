@@ -1,4 +1,4 @@
-import { ANSWER_TOOL, ANSWER_VOICE_INSTRUCTIONS, DEFAULT_ANSWER_MODEL, type AnswerBackend, type AnswerReasoningEffort, answerInstructions, answerReadAllowed } from "./live-answer";
+import { ANSWER_TOOL, ANSWER_VOICE_INSTRUCTIONS, DEFAULT_ANSWER_MODEL, type AnswerBackend, type FindReasoningEffort, answerInstructions, answerReadAllowed } from "./live-answer";
 import { Platform, requestUrl } from "obsidian";
 import { backendInstructions, LIVE_INSTRUCTIONS, LIVE_TOOLS, LiveToolLoop } from "./live-tools";
 
@@ -12,10 +12,10 @@ export interface LiveCallbacks {
   execute: (name: string, args: string, id: string) => Promise<unknown>;
 }
 
-export function liveRequest(sdp: string, backendModel: string, context: string, objectiveOnly = false, answerOnly = false, answerBackend: AnswerBackend = {}, findReasoning?: AnswerReasoningEffort) {
+export function liveRequest(sdp: string, backendModel: string, context: string, objectiveOnly = false, answerOnly = false, answerBackend: AnswerBackend = {}, findReasoning: FindReasoningEffort = "high") {
   return { session: { model: "gpt-live-1", instructions: answerOnly ? ANSWER_VOICE_INSTRUCTIONS : objectiveOnly ? LIVE_OBJECTIVE_INSTRUCTIONS : LIVE_INSTRUCTIONS,
     delegation: { type: "responses", responses: { model: answerOnly ? (answerBackend.model?.trim() || DEFAULT_ANSWER_MODEL) : backendModel, instructions: answerOnly ? answerInstructions(context, objectiveOnly) : objectiveOnly ? objectiveBackendInstructions(context) : backendInstructions(context),
-      tools: answerOnly ? [...(objectiveOnly ? LIVE_OBJECTIVE_TOOLS : LIVE_TOOLS).filter(tool => answerReadAllowed(tool.name, objectiveOnly)), ANSWER_TOOL] : objectiveOnly ? LIVE_OBJECTIVE_TOOLS : LIVE_TOOLS, tool_choice: "auto", parallel_tool_calls: false, max_output_tokens: answerOnly ? 6000 : 1800,
+      tools: answerOnly ? [...(objectiveOnly ? LIVE_OBJECTIVE_TOOLS : LIVE_TOOLS).filter(tool => answerReadAllowed(tool.name, objectiveOnly)), ANSWER_TOOL] : objectiveOnly ? LIVE_OBJECTIVE_TOOLS : LIVE_TOOLS, tool_choice: "auto", parallel_tool_calls: false, max_output_tokens: 6000,
       ...(answerOnly ? { reasoning: { effort: answerBackend.effort ?? "high" } } : findReasoning ? { reasoning: { effort: findReasoning } } : {}) } } },
     transport: { type: "webrtc", sdp } };
 }
@@ -64,7 +64,7 @@ export class DashboardLiveSession {
     this.silentResume = context.resume().catch(error => { this.silentResumeError = error; });
   }
 
-  async start(apiKey: string, backendModel: string, context: string, inputMode: "voice" | "text" = "voice", answerBackend?: AnswerBackend, findReasoning?: AnswerReasoningEffort): Promise<void> {
+  async start(apiKey: string, backendModel: string, context: string, inputMode: "voice" | "text" = "voice", answerBackend?: AnswerBackend, findReasoning: FindReasoningEffort = "high"): Promise<void> {
     if (this.disposed) return;
     this.inputMode = inputMode;
     this.callbacks.state("connecting", inputMode === "text" ? "Connecting for typed messages and spoken replies… Microphone off." : "Connecting… Please wait before speaking.");

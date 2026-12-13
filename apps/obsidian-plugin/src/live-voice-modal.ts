@@ -304,8 +304,7 @@ export class LiveVoiceModal extends Modal {
       if (this.closed || this.session !== session) return;
       const { liveBackendModel, liveAnswerModel, liveAnswerReasoning, liveFindReasoning } = this.plugin.settings;
       if (evidence) await session.start(key, liveBackendModel, this.context(), inputMode, { model: liveAnswerModel, effort: liveAnswerReasoning });
-      else if (liveFindReasoning) await session.start(key, liveBackendModel, this.context(), inputMode, undefined, liveFindReasoning);
-      else await session.start(key, liveBackendModel, this.context(), inputMode);
+      else await session.start(key, liveBackendModel, this.context(), inputMode, undefined, liveFindReasoning ?? "high");
     } catch {
       session.dispose();
       if (this.closed || this.session !== session) return;

@@ -1,3 +1,7 @@
+## 0.30.63
+
+- **Find files** now defaults to GPT-6.3 Astra with High reasoning and a larger response budget, matching **Answer with sources**. Migrates the previous stock Terra lookup configuration without overwriting other custom models. Lookup and answer controls stay independent, and capture and speech models are unchanged.
+
 ## 0.30.62
 
 - **Answer with sources** uses GPT-6.3 Astra at High reasoning by default, with a larger response budget. Change the answer model or reasoning in plugin settings. Find files keeps its existing backend and model-default reasoning unless changed separately. GPT-Live-1 still handles speech.

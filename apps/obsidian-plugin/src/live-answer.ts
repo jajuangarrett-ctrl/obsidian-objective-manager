@@ -2,6 +2,23 @@ export const DEFAULT_ANSWER_MODEL = "gpt-6.3-astra";
 export const ANSWER_EFFORTS = ["low", "medium", "high"] as const;
 export type AnswerReasoningEffort = typeof ANSWER_EFFORTS[number];
 export type AnswerBackend = { model?: string; effort?: AnswerReasoningEffort };
+export type FindReasoningEffort = "" | AnswerReasoningEffort;
+const LEGACY_STOCK_FIND_MODEL = "gpt-5.6-terra";
+export const DEFAULT_FIND_MODEL = DEFAULT_ANSWER_MODEL;
+
+export function normalizeFindBackend(value: { liveBackendModel?: unknown; liveFindReasoning?: unknown; liveFindAstraMigrated?: unknown }): {
+  liveBackendModel: string; liveFindReasoning: FindReasoningEffort; liveFindAstraMigrated: true;
+} {
+  const saved = typeof value.liveBackendModel === "string" ? value.liveBackendModel.trim() : "";
+  const stock = !saved || (saved === LEGACY_STOCK_FIND_MODEL && value.liveFindAstraMigrated !== true);
+  const explicitEffort = typeof value.liveFindReasoning === "string" && (ANSWER_EFFORTS as readonly string[]).includes(value.liveFindReasoning)
+    ? value.liveFindReasoning as AnswerReasoningEffort : undefined;
+  return {
+    liveBackendModel: stock ? DEFAULT_FIND_MODEL : saved,
+    liveFindReasoning: explicitEffort ?? (stock || (saved === DEFAULT_FIND_MODEL && value.liveFindReasoning !== "") ? "high" : ""),
+    liveFindAstraMigrated: true,
+  };
+}
 
 export type LiveAnswerMode = "find" | "answer";
 export type AnswerSource = { title: string; quote: string; open: () => Promise<void> };

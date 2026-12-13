@@ -152,7 +152,7 @@ describe("typed messages in the shared voice panel", () => {
     expect(root.all().some(el => el.text.includes("paid OpenAI session"))).toBe(true);
     await (modal as any).submitText(); expect(plugin.resolveOpenAiApiKey).not.toHaveBeenCalled();
     input.value = "What should I do next?"; await (modal as any).submitText();
-    expect(session.start).toHaveBeenCalledWith("test-key", "backend-test", "", "text");
+    expect(session.start).toHaveBeenCalledWith("test-key", "backend-test", "", "text", undefined, "high");
     expect(session.sendText).toHaveBeenCalledWith("What should I do next?"); expect(input.value).toBe("");
     input.value = "Tell me more"; await (modal as any).submitText();
     expect(session.start).toHaveBeenCalledTimes(1); expect(session.sendText).toHaveBeenLastCalledWith("Tell me more");

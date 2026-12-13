@@ -319,13 +319,13 @@ it.each([false,true])("uses separate backend defaults without changing the voice
   const answer = liveRequest("offer", "user-find-model", "context", scoped, true).session;
   expect(answer.model).toBe("gpt-live-1");
   expect(answer.delegation.responses).toMatchObject({model:"gpt-6.3-astra",reasoning:{effort:"high"},max_output_tokens:6000});
-  const find = liveRequest("offer", "gpt-5.6-terra", "context", scoped, false, {model:"custom-answer",effort:"low"}).session;
+  const find = liveRequest("offer", "gpt-6.3-astra", "context", scoped, false, {model:"custom-answer",effort:"low"}).session;
   expect(find.model).toBe("gpt-live-1");
-  expect(find.delegation.responses).toMatchObject({model:"gpt-5.6-terra",max_output_tokens:1800});
-  expect(find.delegation.responses).not.toHaveProperty("reasoning");
+  expect(find.delegation.responses).toMatchObject({model:"gpt-6.3-astra",reasoning:{effort:"high"},max_output_tokens:6000});
 });
 
-it("sends Find files reasoning only when configured, without raising the Find budget", () => {
-  const find = liveRequest("offer", "gpt-6.3-astra", "context", false, false, undefined, "high").session;
-  expect(find.delegation.responses).toMatchObject({model:"gpt-6.3-astra",reasoning:{effort:"high"},max_output_tokens:1800});
+it("honors manual Find model and the explicit model-default effort choice", () => {
+  const find = liveRequest("offer", "gpt-5.6-terra", "context", false, false, undefined, "").session;
+  expect(find.delegation.responses).toMatchObject({model:"gpt-5.6-terra",max_output_tokens:6000});
+  expect(find.delegation.responses).not.toHaveProperty("reasoning");
 });
