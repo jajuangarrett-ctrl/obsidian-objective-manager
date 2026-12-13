@@ -7,6 +7,7 @@ import {
   normalizeVaultPath
 } from "@fjg/task-core";
 import type FjgTaskManagerPlugin from "../main";
+import { ANSWER_EFFORTS, DEFAULT_ANSWER_MODEL, type AnswerReasoningEffort } from "./live-answer";
 import { testOpenAiKey } from "./openai-capture";
 import { DEFAULT_GMAIL_TASK_INTAKE_ROOT } from "./gmail-task-intake";
 
@@ -29,6 +30,9 @@ export interface TaskManagerSettings {
   openAiApiKey: string;
   openAiModel: string;
   liveBackendModel: string;
+  liveFindReasoning: "" | AnswerReasoningEffort;
+  liveAnswerModel: string;
+  liveAnswerReasoning: AnswerReasoningEffort;
   transcriptionModel: string;
   autoDraftAfterTranscription: boolean;
   gmailTaskIntakeEnabled: boolean;
@@ -51,6 +55,9 @@ export const DEFAULT_SETTINGS: TaskManagerSettings = {
   openAiApiKey: "",
   openAiModel: "gpt-4.1-mini",
   liveBackendModel: "gpt-5.6-terra",
+  liveFindReasoning: "",
+  liveAnswerModel: DEFAULT_ANSWER_MODEL,
+  liveAnswerReasoning: "high",
   transcriptionModel: "gpt-4o-mini-transcribe",
   autoDraftAfterTranscription: true,
   gmailTaskIntakeEnabled: true,
@@ -76,6 +83,9 @@ export function normalizeSettings(value: Partial<TaskManagerSettings>): TaskMana
     openAiApiKey: String(value.openAiApiKey || "").trim(),
     openAiModel: String(value.openAiModel || DEFAULT_SETTINGS.openAiModel).trim() || DEFAULT_SETTINGS.openAiModel,
     liveBackendModel: String(value.liveBackendModel || DEFAULT_SETTINGS.liveBackendModel).trim() || DEFAULT_SETTINGS.liveBackendModel,
+    liveFindReasoning: value.liveFindReasoning && ANSWER_EFFORTS.includes(value.liveFindReasoning) ? value.liveFindReasoning : "",
+    liveAnswerModel: typeof value.liveAnswerModel === "string" && value.liveAnswerModel.trim() ? value.liveAnswerModel.trim() : DEFAULT_ANSWER_MODEL,
+    liveAnswerReasoning: value.liveAnswerReasoning && ANSWER_EFFORTS.includes(value.liveAnswerReasoning) ? value.liveAnswerReasoning : DEFAULT_SETTINGS.liveAnswerReasoning,
     transcriptionModel: String(value.transcriptionModel || DEFAULT_SETTINGS.transcriptionModel).trim() || DEFAULT_SETTINGS.transcriptionModel,
     autoDraftAfterTranscription: value.autoDraftAfterTranscription !== false,
     gmailTaskIntakeEnabled: value.gmailTaskIntakeEnabled !== false,
@@ -97,12 +107,43 @@ export class TaskManagerSettingTab extends PluginSettingTab {
     containerEl.empty();
     containerEl.createEl("h2", { text: "FJG Objective Manager" });
     new Setting(containerEl)
-      .setName("Live voice backend model")
-      .setDesc("Talk to dashboard uses GPT-Live-1 for speech and this model for objective tools. Uses the saved OpenAI key; clear requests apply immediately.")
+      .setName("Talk to Vault: Find files model")
+      .setDesc("Find files uses this model for objective tools; GPT-Live-1 still handles speech. Uses your saved OpenAI key.")
       .addText((text) => text.setValue(this.taskPlugin.settings.liveBackendModel).onChange(async (value) => {
         this.taskPlugin.settings.liveBackendModel = value.trim() || DEFAULT_SETTINGS.liveBackendModel;
         await this.taskPlugin.saveSettings();
       }));
+
+    new Setting(containerEl)
+      .setName("Talk to Vault: Find files reasoning effort")
+      .setDesc("Model default leaves the existing behavior unchanged. Select an effort only if your Find files backend model supports it.")
+      .addDropdown(dropdown => {
+        dropdown.addOption("", "Model default");
+        for (const effort of ANSWER_EFFORTS) dropdown.addOption(effort, effort.charAt(0).toUpperCase() + effort.slice(1));
+        return dropdown.setValue(this.taskPlugin.settings.liveFindReasoning).onChange(async value => {
+          if (value && !(ANSWER_EFFORTS as readonly string[]).includes(value)) return;
+          this.taskPlugin.settings.liveFindReasoning = value as "" | AnswerReasoningEffort;
+          await this.taskPlugin.saveSettings();
+        });
+      });
+    new Setting(containerEl)
+      .setName("Talk to Vault: Answer model")
+      .setDesc("Default: GPT-6.3 Astra. Requires access to the selected model on your saved OpenAI project. An unavailable model will not fall back automatically.")
+      .addText(text => text.setValue(this.taskPlugin.settings.liveAnswerModel).setPlaceholder(DEFAULT_ANSWER_MODEL).onChange(async value => {
+        this.taskPlugin.settings.liveAnswerModel = value.trim() || DEFAULT_ANSWER_MODEL;
+        await this.taskPlugin.saveSettings();
+      }));
+    new Setting(containerEl)
+      .setName("Talk to Vault: Answer reasoning effort")
+      .setDesc("Applies to Answer with sources, including scoped objective and action chat. High is the default and may take longer or use more tokens.")
+      .addDropdown(dropdown => {
+        for (const effort of ANSWER_EFFORTS) dropdown.addOption(effort, effort.charAt(0).toUpperCase() + effort.slice(1));
+        return dropdown.setValue(this.taskPlugin.settings.liveAnswerReasoning).onChange(async value => {
+          if (!(ANSWER_EFFORTS as readonly string[]).includes(value)) return;
+          this.taskPlugin.settings.liveAnswerReasoning = value as AnswerReasoningEffort;
+          await this.taskPlugin.saveSettings();
+        });
+      });
 
     new Setting(containerEl)
       .setName("Inbox workspace root")

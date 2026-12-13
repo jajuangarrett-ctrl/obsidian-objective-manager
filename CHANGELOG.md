@@ -1,3 +1,7 @@
+## 0.30.62
+
+- **Answer with sources** uses GPT-6.3 Astra at High reasoning by default, with a larger response budget. Change the answer model or reasoning in plugin settings. Find files keeps its existing backend and model-default reasoning unless changed separately. GPT-Live-1 still handles speech.
+
 ## 0.30.61
 
 - On a wide workspace, dock global Talk to Vault on the left beside the existing dashboard before starting a conversation. Clicking an objective source opens it in the workspace to the right.

@@ -302,7 +302,10 @@ export class LiveVoiceModal extends Modal {
     try {
       const key = await this.plugin.resolveOpenAiApiKey();
       if (this.closed || this.session !== session) return;
-      await session.start(key, this.plugin.settings.liveBackendModel, this.context(), inputMode);
+      const { liveBackendModel, liveAnswerModel, liveAnswerReasoning, liveFindReasoning } = this.plugin.settings;
+      if (evidence) await session.start(key, liveBackendModel, this.context(), inputMode, { model: liveAnswerModel, effort: liveAnswerReasoning });
+      else if (liveFindReasoning) await session.start(key, liveBackendModel, this.context(), inputMode, undefined, liveFindReasoning);
+      else await session.start(key, liveBackendModel, this.context(), inputMode);
     } catch {
       session.dispose();
       if (this.closed || this.session !== session) return;

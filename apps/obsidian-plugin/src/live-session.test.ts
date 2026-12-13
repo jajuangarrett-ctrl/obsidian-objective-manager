@@ -51,6 +51,19 @@ describe("Live connection lifecycle", () => {
     expect(JSON.parse(request.body).session.model).toBe("gpt-live-1");
     expect(JSON.stringify(liveRequest("offer", "backend", "data"))).not.toContain("test-key");
   });
+  it("reports a rejected explicit Answer model without retrying with another one", async () => {
+    const { audio, state, transcript, execute } = setup();
+    const session = new DashboardLiveSession(audio as never, {state, transcript, execute}, true, true);
+    mocks.request.mockResolvedValue({status: 403, json: {}});
+    await session.start("test-key", "gpt-5.6-terra", "context", "voice", {model:"custom-answer-model",effort:"medium"});
+    expect(mocks.request).toHaveBeenCalledOnce();
+    const payload = JSON.parse(mocks.request.mock.calls[0][0].body);
+    expect(payload.session.model).toBe("gpt-live-1");
+    expect(payload.session.delegation.responses).toMatchObject({model:"custom-answer-model",reasoning:{effort:"medium"},max_output_tokens:6000});
+    expect(state.mock.lastCall?.[0]).toBe("error");
+    expect(state.mock.lastCall?.[1]).toContain("No alternate model was tried.");
+  });
+
   it("does not announce readiness when playback is blocked before session startup", async () => {
     const { session, audio, state } = setup();
     vi.stubGlobal("MediaStream", class { constructor(_tracks: unknown[]) {} });
@@ -299,4 +312,20 @@ it("advertises only read and verified answer tools in Answer mode", () => {
   const scoped = liveRequest("offer", "backend", "data", true, true).session;
   expect(scoped.delegation.responses.tools.map(tool => tool.name)).toEqual(["read_current_objective", "list_objective_files", "read_objective_file", "publish_answer"]);
   expect(scoped.delegation.responses.instructions).toContain("owned files");
+});
+
+
+it.each([false,true])("uses separate backend defaults without changing the voice model (scoped: %s)", scoped => {
+  const answer = liveRequest("offer", "user-find-model", "context", scoped, true).session;
+  expect(answer.model).toBe("gpt-live-1");
+  expect(answer.delegation.responses).toMatchObject({model:"gpt-6.3-astra",reasoning:{effort:"high"},max_output_tokens:6000});
+  const find = liveRequest("offer", "gpt-5.6-terra", "context", scoped, false, {model:"custom-answer",effort:"low"}).session;
+  expect(find.model).toBe("gpt-live-1");
+  expect(find.delegation.responses).toMatchObject({model:"gpt-5.6-terra",max_output_tokens:1800});
+  expect(find.delegation.responses).not.toHaveProperty("reasoning");
+});
+
+it("sends Find files reasoning only when configured, without raising the Find budget", () => {
+  const find = liveRequest("offer", "gpt-6.3-astra", "context", false, false, undefined, "high").session;
+  expect(find.delegation.responses).toMatchObject({model:"gpt-6.3-astra",reasoning:{effort:"high"},max_output_tokens:1800});
 });

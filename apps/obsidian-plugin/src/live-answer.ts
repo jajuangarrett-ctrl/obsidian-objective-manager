@@ -1,3 +1,8 @@
+export const DEFAULT_ANSWER_MODEL = "gpt-6.3-astra";
+export const ANSWER_EFFORTS = ["low", "medium", "high"] as const;
+export type AnswerReasoningEffort = typeof ANSWER_EFFORTS[number];
+export type AnswerBackend = { model?: string; effort?: AnswerReasoningEffort };
+
 export type LiveAnswerMode = "find" | "answer";
 export type AnswerSource = { title: string; quote: string; open: () => Promise<void> };
 export type CitedAnswer = { answer: string; sources: AnswerSource[] };
