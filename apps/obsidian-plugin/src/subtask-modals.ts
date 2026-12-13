@@ -8,9 +8,9 @@ export class SubtaskEditModal extends Modal {
   private closed = false;
   private saving = false;
   onClose(): void { this.closed = true; this.voice?.close(); }
-  constructor(app: App, private sub: TaskSubtask | null, private save: (title: string, due: string, notes: string, status: TaskSubtask["status"], parentId?: string) => Promise<void>, private captureService?: TaskWorkspaceService) { super(app); }
+  constructor(app: App, private sub: TaskSubtask | null, private save: (title: string, due: string, notes: string, status: TaskSubtask["status"], parentId?: string) => Promise<void>, private captureService?: TaskWorkspaceService, private captureDraft?: { title: string; source: string }) { super(app); }
   onOpen(): void {
-    this.setTitle(this.captureService ? "Capture action" : this.sub ? "Edit action" : "Add action");
+    this.setTitle(this.captureService ? "Capture action" : this.sub ? "Edit action" : this.captureDraft ? "Create action from capture" : "Add action");
     let parentId = "";
     if (this.captureService) {
       const service = this.captureService;
@@ -32,7 +32,8 @@ export class SubtaskEditModal extends Modal {
         }
       });
     }
-    let title = this.sub?.title || "", notes = this.sub?.notes || "";
+    if (this.captureDraft) this.contentEl.createEl("p", { text: "Review the action before saving. The original bullet stays in its note, and a source link is added to the action." });
+    let title = this.sub?.title || this.captureDraft?.title || "", notes = this.sub?.notes || this.captureDraft?.source || "";
     let dueInput!: HTMLInputElement;
     let status = this.sub?.status || "do-soon";
     new Setting(this.contentEl).setName("Title").addText((text) => { text.inputEl.setAttribute("autocapitalize", "none"); text.setValue(title).onChange((value) => title = value); });
@@ -51,7 +52,7 @@ export class SubtaskEditModal extends Modal {
       try { await this.save(title, dueInput.value, notes, status, parentId || undefined); this.close(); return true; }
       finally { this.saving = false; }
     };
-    this.voice = new CaptureVoice(this.contentEl, this.app, "Action within an objective", {
+    if (!this.captureDraft) this.voice = new CaptureVoice(this.contentEl, this.app, "Action within an objective", {
       fields: () => {
         const fields = settingFields(this.contentEl, ["Title"]);
         if (this.captureService) fields.unshift({ id: "parent_id", label: "Parent objective", value: parentId, required: true,

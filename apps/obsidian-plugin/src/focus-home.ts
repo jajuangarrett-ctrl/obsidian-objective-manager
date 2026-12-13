@@ -465,6 +465,7 @@ export class FocusHome {
       renderRelatedCaptures(detail, this.plugin.app, capturesPath, {
         initiallyOpen: this.expandedCaptures.has(disclosureKey),
         onToggle: (open) => { if (open) this.expandedCaptures.add(disclosureKey); else this.expandedCaptures.delete(disclosureKey); },
+        onCreateAction: task.archived || task.record.status === "completed" ? undefined : (source) => this.plugin.createActionFromCaptureV1(capturesPath, source),
         verifyObjective: () => { try { return taskNow(task, false).taskFile.path === capturesPath; } catch { return false; } },
       });
       const history = detail.createEl("details", { cls: "fjg-focus-history" });

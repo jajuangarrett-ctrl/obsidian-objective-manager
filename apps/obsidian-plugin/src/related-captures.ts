@@ -1,11 +1,34 @@
 import { Notice, type App } from "obsidian";
 
+export interface CaptureActionSource {
+  sourcePath: string;
+  blockId: string;
+  title: string;
+  validate(): Promise<boolean>;
+}
+
+/** Canonical link used for traceability and per-objective duplicate detection. */
+export function captureActionLink(source: CaptureActionSource): string {
+  if (!source || typeof source.sourcePath !== "string" || !source.sourcePath.endsWith(".md") ||
+    /[\[\]|#\r\n]/.test(source.sourcePath) || !/^[a-z0-9-]+$/i.test(source.blockId) ||
+    typeof source.title !== "string" || !source.title.trim() || source.title.length > 150 ||
+    /[\r\n]/.test(source.title) || typeof source.validate !== "function") {
+    throw new Error("Choose a capture with a unique Markdown block link.");
+  }
+  return `[[${source.sourcePath}#^${source.blockId}]]`;
+}
+
+export function hasCaptureActionLink(notes: string, blockId: string): boolean {
+  return typeof notes === "string" && Array.from(notes.matchAll(/\[\[[^\[\]#|]+#\^([a-z0-9-]+)(?:\|[^\[\]]+)?\]\]/gi), match => match[1]).includes(blockId);
+}
+
 interface CapturePreview {
   sourcePath: string;
   line: number;
   anchored: boolean;
   preview: string;
   open(): Promise<void>;
+  actionSource?: CaptureActionSource | null;
 }
 interface CaptureBridge {
   objectiveCapturesV1(path: string): { total: number; entries: CapturePreview[] };
@@ -21,6 +44,7 @@ type Disclosure = {
   initiallyOpen?: boolean;
   onToggle?: (open: boolean) => void;
   onOpenSource?: () => void;
+  onCreateAction?: (source: CaptureActionSource) => void | Promise<void>;
   verifyObjective?: () => boolean;
 };
 
@@ -68,6 +92,20 @@ export function renderRelatedCaptures(parent: HTMLElement, app: App, path: strin
             new Notice(error instanceof Error ? error.message : String(error));
           } finally { open.disabled = false; }
         });
+        const source = entry.actionSource;
+        if (source && opts.onCreateAction) {
+          const create = item.createEl("button", { text: "Create action from capture", attr: { type: "button" } });
+          create.addEventListener("click", async () => {
+            if (create.disabled || !details.open) return;
+            create.disabled = true;
+            try {
+              if (captureBridge(app) !== bridge || opts.verifyObjective?.() === false) throw new Error("The objective or capture changed. Reopen Related captures.");
+              await opts.onCreateAction?.(source);
+            } catch (error) {
+              new Notice(error instanceof Error ? error.message : String(error));
+            } finally { create.disabled = false; }
+          });
+        }
         item.createSpan({ cls: "fjg-related-capture-source", text: entry.sourcePath + (entry.anchored ? ":" + entry.line : "") });
       }
       if (total > entries.length) body.createEl("p", { text: `Showing ${entries.length} of ${total}. See Capture & Relate for the rest.` });

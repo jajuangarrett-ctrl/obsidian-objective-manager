@@ -45,6 +45,7 @@ export class ObjectiveWorkspaceContent {
     renderRelatedCaptures(parent, this.app, path, {
       initiallyOpen: this.capturesOpen,
       onToggle: (open) => { this.capturesOpen = open; },
+      onCreateAction: (source) => this.plugin.createActionFromCaptureV1(path, source, () => void this.render()),
       verifyObjective: () => { try { return !this.disposed && this.plugin.workspaceService.getById(this.taskId).taskFile.path === path; } catch { return false; } },
       onOpenSource: this.dialog?.onOpenCapture,
     });

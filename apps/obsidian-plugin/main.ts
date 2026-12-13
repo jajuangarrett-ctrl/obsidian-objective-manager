@@ -1,3 +1,4 @@
+import { captureActionLink, hasCaptureActionLink, type CaptureActionSource } from "./src/related-captures";
 import { ObjectiveCardView } from "./src/objective-card-view";
 import { OBJECTIVE_CARD_VIEW } from "./src/objective-card-view-type";
 import { revealInFileFocus } from "./src/file-focus-integration";
@@ -787,6 +788,42 @@ export default class FjgTaskManagerPlugin extends Plugin {
       await this.workspaceService.addSubtask(taskId, title, { due, notes, status });
       this.refreshDashboard(); done(); new Notice("Action added.");
     }).open();
+  }
+
+  private readonly captureActionWrites = new Set<string>();
+
+  async createActionFromCaptureV1(path: string, source: CaptureActionSource, done: () => void = () => {}): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (!(file instanceof TFile)) throw new Error("The linked objective is unavailable.");
+    const taskId = this.resolveVoiceObjective(file);
+    if (!taskId) throw new Error("This link is not an objective note.");
+    const link = captureActionLink(source);
+    const key = `${taskId}:${source.blockId}`;
+    const verify = () => {
+      const task = this.workspaceService.getById(taskId);
+      if (task.taskFile !== file || task.taskFile.path !== path || !canEditAppObjective(task) || task.record.status === "completed") {
+        throw new Error("The linked objective moved, closed or is read-only.");
+      }
+      if (task.record.subtasks.some(action => hasCaptureActionLink(action.notes, source.blockId))) {
+        throw new Error("This capture already has an action on this objective.");
+      }
+    };
+    verify();
+    if (!await source.validate()) throw new Error("The original bullet or objective link changed. Refresh the captures and try again.");
+    verify();
+    new SubtaskEditModal(this.app, null, async (title, due, notes, status) => {
+      if (this.captureActionWrites.has(key)) throw new Error("An action from this capture is already being saved.");
+      this.captureActionWrites.add(key);
+      try {
+        verify();
+        if (!await source.validate()) throw new Error("The original bullet or objective link changed. Refresh the captures and try again.");
+        verify();
+        await this.workspaceService.addSubtask(taskId, title, {
+          due, status, notes: notes.includes(link) ? notes : [notes.trim(), link].filter(Boolean).join("\n\n"),
+        });
+        this.refreshDashboard(); done(); new Notice("Action added. Original capture unchanged.");
+      } finally { this.captureActionWrites.delete(key); }
+    }, undefined, { title: source.title, source: link }).open();
   }
 
   /** Read-only navigation bridge for the global Talk to Vault plugin. */

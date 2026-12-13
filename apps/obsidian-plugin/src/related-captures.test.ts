@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { App } from "obsidian";
-import { renderRelatedCaptures } from "./related-captures";
+import { captureActionLink, hasCaptureActionLink, renderRelatedCaptures } from "./related-captures";
 
 const notices = vi.hoisted(() => vi.fn());
 vi.mock("obsidian", () => ({ Notice: class { constructor(text: string) { notices(text); } } }));
@@ -57,4 +57,25 @@ it("shows no extra controls when the provider is missing or outdated", () => {
   f.registry.getPlugin.mockReturnValue({});
   expect(renderRelatedCaptures(f.parent as unknown as HTMLElement, f.app, path)).toBeUndefined();
   expect(f.parent.children).toHaveLength(0);
+});
+
+it("only starts a draft on explicit request and rejects a stale objective", async () => {
+  const f = fixture(), create = vi.fn(), valid = vi.fn(() => true);
+  const source = { sourcePath: "Source.md", blockId: "original", title: "Pilot the form", validate: async () => true };
+  f.query.mockImplementation(() => ({total:1,entries:[{sourcePath:"Source.md",line:8,preview:"Capture preview",anchored:true,open:f.open,actionSource:source}]}));
+  const details = renderRelatedCaptures(f.parent as unknown as HTMLElement, f.app, path, { initiallyOpen:true, verifyObjective:valid, onCreateAction:create }) as unknown as Node;
+  expect(create).not.toHaveBeenCalled();
+  await details.find("Create action from capture")!.actions.click();
+  expect(create).toHaveBeenCalledExactlyOnceWith(source);
+  valid.mockReturnValue(false);
+  await details.find("Create action from capture")!.actions.click();
+  expect(create).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the exact source and detects an existing link after note rename", () => {
+  const source = { sourcePath: "A/Source.md", blockId:"fjg-stable-id", title:"Pilot the form", validate:async()=>true };
+  expect(captureActionLink(source)).toBe("[[A/Source.md#^fjg-stable-id]]");
+  expect(() => captureActionLink({...source, sourcePath:"A#new.md"})).toThrow();
+  expect(hasCaptureActionLink("Notes\n[[B/Renamed#^fjg-stable-id|Original]]",source.blockId)).toBe(true);
+  expect(hasCaptureActionLink("[[B/Renamed#^fjg-stable-id2]]",source.blockId)).toBe(false);
 });

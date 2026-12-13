@@ -1,3 +1,7 @@
+## 0.30.59
+
+- Review and save an action from a linked capture without moving or copying the original Markdown bullet.
+
 ## 0.30.58
 
 - Added a collapsed **Related captures** section on objective details, including Home. It uses the opt-in index from Capture & Relate 0.0.5 or newer and opens the original bullet or source note. It does not write to the objective, Updates, or Actions.

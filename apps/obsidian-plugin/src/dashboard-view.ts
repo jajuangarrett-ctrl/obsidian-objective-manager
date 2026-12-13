@@ -1043,6 +1043,7 @@ export class TaskDashboardView extends ItemView {
     renderRelatedCaptures(row, this.app, path, {
       initiallyOpen: this.expandedCaptureTasks.has(id),
       onToggle: (open) => { if (open) this.expandedCaptureTasks.add(id); else this.expandedCaptureTasks.delete(id); },
+      onCreateAction: task.archived || task.record.status === "completed" ? undefined : (source) => this.taskPlugin.createActionFromCaptureV1(path, source),
       verifyObjective: () => { try { return this.taskPlugin.workspaceService.getById(id).taskFile.path === path; } catch { return false; } },
     });
     this.renderRecentUpdates(row, task);
