@@ -149,7 +149,7 @@ export class ActionWorkspaceModal extends Modal {
     renderObjectiveFilesDisclosure(body, {
       count: files.length, scope: "action",
       openReview: mode => this.plugin.openObjectiveFileReview(this.parentId, this.observedPath, mode, this.actionId),
-      openChat: () => this.plugin.openObjectiveChat(this.parentId, this.observedPath, this.modalEl, this.actionId),
+      openChat: () => this.plugin.openObjectiveChat(this.parentId, this.observedPath, this.modalEl, this.actionId, () => this.close()),
     }, section => {
       if (!files.length) section.createEl("p", { text: "No action files yet." });
       for (const file of files) button(section, file.name, () => void this.run(async () => {

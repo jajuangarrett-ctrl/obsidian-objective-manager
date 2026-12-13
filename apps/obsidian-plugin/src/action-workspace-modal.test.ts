@@ -53,7 +53,7 @@ it("opens the exact Home action and keeps update, chat, review, and deadline sco
   const modal=shown.last as ActionWorkspaceModal;
   const body=(modal as unknown as {contentEl:Element}).contentEl;
   body.find("Chat with this action").fire("click");
-  expect(plugin.openObjectiveChat).toHaveBeenCalledWith(scope.id,scope.observedPath,expect.anything(),scope.actionId);
+  expect(plugin.openObjectiveChat).toHaveBeenCalledWith(scope.id,scope.observedPath,expect.anything(),scope.actionId,expect.any(Function));
   body.find("Review Files").fire("click");
   expect(plugin.openObjectiveFileReview).toHaveBeenCalledWith(scope.id,scope.observedPath,"review",scope.actionId);
   const form=body.all().find(x=>x.tag==="form")!;

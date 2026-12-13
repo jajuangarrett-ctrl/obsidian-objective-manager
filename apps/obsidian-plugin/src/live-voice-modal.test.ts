@@ -90,7 +90,7 @@ class Leaf {
   detach = vi.fn(() => { this.detached = true; if (this.view instanceof LiveConversationView) void this.view.onClose(); });
 }
 function setup(tasks = [task("a", "Budget review")], laneHost = false,
-  options: { peer?: "markdown" | "dashboard" | "app-view"; hidden?: boolean; drawer?: number; occupied?: boolean; setupChat?: () => Promise<void>; scope?: boolean; dialog?: boolean } = {}) {
+  options: { peer?: "markdown" | "dashboard" | "app-view" | "vault-control-center"; hidden?: boolean; drawer?: number; occupied?: boolean; setupChat?: () => Promise<void>; scope?: boolean; dialog?: boolean } = {}) {
   const plugin = { workspaceService: { refresh: vi.fn(async () => {}), list: vi.fn(() => tasks), getById: vi.fn((id: string) => { const found = tasks.find(t => t.record.task_id === id); if (!found) throw new Error("Missing objective"); return found; }) }, openTask: vi.fn(async () => {}), resolveOpenAiApiKey: vi.fn(async () => "test-key"), settings: { liveBackendModel: "backend-test" } };
   const released = vi.fn();
   const leaves: Leaf[] = [];
@@ -119,7 +119,7 @@ function setup(tasks = [task("a", "Budget review")], laneHost = false,
     const containerEl = nativeRoot.createDiv(); containerEl.hidden = !!options.hidden;
     peer.view = options.peer === "markdown"
       ? { getViewType: () => "markdown", getState: () => ({ file: "Unrelated open note.md" }), containerEl }
-      : { getViewType: () => options.peer === "app-view" ? OBJECTIVES_APP_VIEW : "fjg-task-manager-dashboard", getState: () => ({ file: "" }), containerEl };
+      : { getViewType: () => options.peer === "app-view" ? OBJECTIVES_APP_VIEW : options.peer === "vault-control-center" ? "fjg-vault-control-center" : "fjg-task-manager-dashboard", getState: () => ({ file: "" }), containerEl };
   }
   const workspace = { containerEl, getLeaf: vi.fn((_kind: string) => allocate()),
     getMostRecentLeaf: vi.fn(() => active),
@@ -132,6 +132,7 @@ function setup(tasks = [task("a", "Budget review")], laneHost = false,
     objective: { id: tasks[0].record.task_id, observedPath: tasks[0].taskFile.path, title: tasks[0].record.title },
     workspace: { snapshot: vi.fn(), readSource: vi.fn(), openSource: vi.fn(async () => {}) },
     host: host as unknown as HTMLElement,
+    onOpenSource: vi.fn(() => { if (host) { modal.releaseObjectiveHost(host as never);host.remove(); } }),
   } : undefined;
   const modal = new LiveVoiceModal({ workspace } as never, plugin as never, () => "", released, scoped);
   modal.open();
@@ -622,6 +623,72 @@ describe("objective-scoped chat beside files", () => {
 });
 
 describe("Answer with sources", () => {
+  it.each(["dashboard", "vault-control-center"] as const)("docks global chat from %s before a request, then shows a clicked objective at right without a third split", async (anchor) => {
+    Object.assign(ui, { mobile: false, width: 1220, deferClose: false, modalOpens: 0, foreignChat: false });
+    documentFixture.body.empty(); documentFixture.activeElement = null;
+    let callbacks: any;
+    const session = { active: true, acceptingText: true, textOnly: true, prepareTextInput: vi.fn(), dispose: vi.fn(),
+      end: vi.fn(), start: vi.fn(async () => callbacks.state("connected", "Ready")) };
+    vi.mocked(DashboardLiveSession).mockImplementation(function (_audio, cb) { callbacks = cb; return session as never; });
+    const { root, modal, nativeRoot, input, workspace, leaves, peer, plugin } = setup([task("a", "Review", {notes:"May 6 is confirmed"})], true, {peer:anchor});
+    await vi.waitFor(() => expect(nativeRoot!.querySelector(".fjg-live-lane")?.contains(root)).toBe(true));
+    expect(plugin.resolveOpenAiApiKey).not.toHaveBeenCalled();
+    expect(workspace.revealLeaf).not.toHaveBeenCalled();
+    const lane = nativeRoot!.querySelector(".fjg-live-lane");
+    expect(lane?.contains(peer!.view.containerEl as Element)).toBe(false);
+    root.all().find(el => el.text === "Answer with sources")!.handlers.get("click")!();
+    await modal.start("text");
+    const invoke = (name: string, payload: object) => callbacks.execute(name, JSON.stringify(payload), "test");
+    const read = await invoke("read_task", {task_id:"a"});
+    await invoke("publish_answer", {answer:"May 6.",sources:[{source_id:read.source_id,quote:"May 6 is confirmed"}]});
+    expect(workspace.revealLeaf).not.toHaveBeenCalled();
+    input.value = "Unsent draft";
+    root.all().find(el => el.attributes["aria-label"] === "Open source: Review")!.handlers.get("click")!();
+    await vi.waitFor(() => expect(workspace.revealLeaf).toHaveBeenLastCalledWith(leaves[2]));
+    expect(leaves[2].view.getState?.()).toEqual({objectiveId:"a"});
+    expect(workspace.createLeafBySplit).not.toHaveBeenCalled();
+    expect(nativeRoot!.querySelector(".fjg-live-lane")).toBe(lane);
+    expect(lane?.contains(root)).toBe(true);
+    expect(input.value).toBe("Unsent draft");
+    expect(session.start).toHaveBeenCalledOnce();expect(session.end).not.toHaveBeenCalled();
+    modal.close();
+  });
+
+  it("reveals a clicked scoped file in the native workspace and transfers the same live chat there", async () => {
+    Object.assign(ui,{mobile:true,width:1220,deferClose:false,modalOpens:0,foreignChat:false});
+    documentFixture.body.empty(); documentFixture.activeElement=null;
+    let callbacks: any;
+    const session = { active: true, acceptingText: true, textOnly: true, prepareTextInput: vi.fn(), dispose: vi.fn(),
+      end: vi.fn(), start: vi.fn(async () => callbacks.state("connected", "Ready")) };
+    vi.mocked(DashboardLiveSession).mockImplementation(function (_audio, cb) { callbacks = cb; return session as never; });
+    const {root,modal,scoped,host,nativeRoot,input,allocate,setActive} = setup(undefined,true,{peer:"dashboard",scope:true,dialog:true});
+    await vi.waitFor(() => expect(host!.querySelector(".fjg-live-lane")?.contains(root)).toBe(true));
+    root.all().find(el => el.text === "Answer with sources")!.handlers.get("click")!();
+    await modal.start("text");
+    const file = {relativePath:"Exact.md",extension:"md",size:80,revision:"1"};
+    const resultLeaf = allocate();
+    resultLeaf.view={getViewType:()=>"markdown", getState:()=>({file:"a/Files/Exact.md"}),containerEl:nativeRoot!.createDiv()};
+    scoped!.workspace.snapshot.mockResolvedValue({files:[file]});
+    scoped!.workspace.readSource.mockResolvedValue(new TextEncoder().encode("Meeting: May 6 at ten.").buffer);
+    scoped!.workspace.openSource.mockRejectedValueOnce(Error("Lost file")).mockImplementationOnce(async () => { setActive(resultLeaf); });
+    const invoke=(name:string,payload:object)=>callbacks.execute(name,JSON.stringify(payload),"test");
+    const read=await invoke("read_objective_file",{relative_path:"Exact.md",offset:0});
+    await invoke("publish_answer",{answer:"May 6 at ten.",sources:[{source_id:read.source_id,quote:"May 6 at ten"}]});
+    expect(scoped!.onOpenSource).not.toHaveBeenCalled();
+    input.value="Draft survives";
+    const source=root.all().find(el=>el.attributes["aria-label"]==="Open source: Exact.md")!;
+    source.handlers.get("click")!();
+    await vi.waitFor(()=>expect(source.disabled).toBe(false));
+    expect(scoped!.onOpenSource).not.toHaveBeenCalled();
+    source.handlers.get("click")!();
+    await vi.waitFor(()=>expect(nativeRoot!.querySelector(".fjg-live-lane")?.contains(root)).toBe(true));
+    expect(scoped!.onOpenSource).toHaveBeenCalledOnce();
+    expect(host!.querySelector(".fjg-live-lane")).toBeUndefined();
+    expect(input.value).toBe("Draft survives");
+    expect(session.start).toHaveBeenCalledOnce();expect(session.end).not.toHaveBeenCalled();
+    modal.close();
+  });
+
   it("opens on the unchanged Find mode and produces source buttons only for verified reads", async () => {
     let callbacks: any;
     const session = { active: true, acceptingText: true, textOnly: true, prepareTextInput: vi.fn(), dispose: vi.fn(),

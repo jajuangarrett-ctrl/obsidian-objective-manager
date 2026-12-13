@@ -1,3 +1,8 @@
+## 0.30.61
+
+- On a wide workspace, dock global Talk to Vault on the left beside the existing dashboard before starting a conversation. Clicking an objective source opens it in the workspace to the right.
+- Clicking a file source in an Objective or Action dialog brings the real file forward and keeps the same chat, draft, and scope. Narrow mode retains separate chat and result views.
+
 ## 0.30.60
 
 - Add **Answer with sources** beside the default **Find files** mode in Talk to Vault, including scoped objective and action chat. Answers are read-only and show clickable evidence; a source opens only when selected. End the current conversation before switching modes.

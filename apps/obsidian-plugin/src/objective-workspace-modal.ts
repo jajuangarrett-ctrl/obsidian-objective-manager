@@ -37,7 +37,7 @@ export class ObjectiveWorkspaceContent {
     const button = parent.createEl("button", { text: label, attr: { type: "button" } }); button.addEventListener("click", action); return button;
   }
   private openChat(observedPath: string): void {
-    if (this.dialog) this.plugin.openObjectiveChat(this.taskId, observedPath, this.dialog.host);
+    if (this.dialog) this.plugin.openObjectiveChat(this.taskId, observedPath, this.dialog.host, undefined, this.dialog.onOpenFile);
     else this.plugin.openObjectiveChat(this.taskId, observedPath);
   }
   private renderCaptures(parent: HTMLElement, path: string): void {

@@ -15,6 +15,7 @@ import { OBJECTIVES_APP_VIEW } from "./objectives-app-model";
 type WorkspacePeer = { leaf: WorkspaceLeaf; view: WorkspaceLeaf["view"]; path?: string; objectiveId?: string };
 
 const microphoneDisclosure = "Your microphone and requested objective context go to OpenAI while connected. Uses your saved API key.";
+const VAULT_CONTROL_CENTER_VIEW = "fjg-vault-control-center";
 const typingDisclosure = "Sending starts a paid OpenAI session using your saved key. OpenAI receives your message and requested objective context. Microphone stays off until you turn it on. Clear change requests save immediately.";
 
 export class LiveVoiceModal extends Modal {
@@ -69,7 +70,7 @@ export class LiveVoiceModal extends Modal {
   private lastText?: HTMLElement;
 
   constructor(app: App, private plugin: FjgTaskManagerPlugin, private context: () => string, private released: () => void,
-    private objectiveChat?: { objective: LiveObjectiveScope; workspace: Pick<ReviewWorkspace, "snapshot" | "readSource"> & { openSource?: (target: LiveObjectiveScope, path: string) => Promise<void> }; host?: HTMLElement }) { super(app); }
+    private objectiveChat?: { objective: LiveObjectiveScope; workspace: Pick<ReviewWorkspace, "snapshot" | "readSource"> & { openSource?: (target: LiveObjectiveScope, path: string) => Promise<void> }; host?: HTMLElement; onOpenSource?: () => void }) { super(app); }
 
   matchesObjective(scope?: LiveObjectiveScope): boolean {
     const current = this.objectiveChat?.objective;
@@ -257,6 +258,10 @@ export class LiveVoiceModal extends Modal {
             const path = result.relative_path;
             return evidence.read(result, path, async () => {
               await chat.workspace.openSource!(chat.objective, path);
+              if (this.closed) return;
+              // A legacy objective/action modal would cover the newly opened native file.
+              // Its close callback releases the same conversation into the workspace.
+              if (chat.host?.isConnected) chat.onOpenSource?.();
               const current = this.activePeer(true);
               if (current) this.browsePeer = current;
               this.updatePeerControls();
@@ -383,7 +388,7 @@ export class LiveVoiceModal extends Modal {
       if (note && (!workspace.getLeavesOfType(OBJECTIVE_CARD_VIEW).includes(note) || note.view.getState().objectiveId !== this.openedObjectiveId || note.getViewState().pinned)) note = undefined;
       if (!note) {
         const wide = this.containerEl.ownerDocument.defaultView?.matchMedia("(min-width: 760px)").matches;
-        createdNote = wide && !Platform.isMobile ? workspace.createLeafBySplit(chat, "vertical", false) : workspace.getLeaf("tab");
+        createdNote = wide && !Platform.isMobile && !this.lane ? workspace.createLeafBySplit(chat, "vertical", false) : workspace.getLeaf("tab");
         note = createdNote;
       }
       if (!current()) throw new Error("Objective opening was cancelled. Your chat was not restarted.");
@@ -444,7 +449,7 @@ export class LiveVoiceModal extends Modal {
     if (leaf === this.chatLeaf || kind === LIVE_CONVERSATION_VIEW || kind === "empty") return;
     const path = (kind === "markdown" || this.objectiveChat) ? view.getState?.().file : undefined;
     if (typeof path === "string" && path) return { leaf, view, path };
-    if (kind === TASK_DASHBOARD_VIEW || kind === OBJECTIVES_APP_VIEW || kind === OBJECTIVE_CARD_VIEW) return { leaf, view };
+    if (kind === TASK_DASHBOARD_VIEW || kind === OBJECTIVES_APP_VIEW || kind === OBJECTIVE_CARD_VIEW || kind === VAULT_CONTROL_CENTER_VIEW) return { leaf, view };
   }
 
   private peerStillValid(peer: WorkspacePeer): boolean {
@@ -586,7 +591,7 @@ export class LiveVoiceModal extends Modal {
   }
 
   private watchWorkspaceLane(): void {
-    if (this.closed || (!Platform.isMobile && !this.objectiveChat)) return;
+    if (this.closed) return;
     if (this.stopLane) { this.mountWorkspaceLane(); return; }
     const workspace = this.app.workspace.containerEl?.querySelector<HTMLElement>(".workspace-split.mod-root");
     if (!workspace?.isConnected || workspace.ownerDocument !== this.contentEl.ownerDocument) return;

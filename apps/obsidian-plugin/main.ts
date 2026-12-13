@@ -1156,13 +1156,13 @@ export default class FjgTaskManagerPlugin extends Plugin {
     }, 500);
   }
 
-  openObjectiveChat(id: string, observedPath: string, host?: HTMLElement, actionId?: string): void {
+  openObjectiveChat(id: string, observedPath: string, host?: HTMLElement, actionId?: string, onOpenSource?: () => void): void {
     try {
       const task = this.workspaceService.getById(id);
       if (task.taskFile.path !== observedPath) throw new Error("This objective moved. Reopen it before starting chat.");
       const matching = actionId ? task.record.subtasks.filter(item => item.id === actionId) : [];
       if (actionId && matching.length !== 1) throw Error("This action is no longer available.");
-      this.openLiveVoice(undefined, { id, observedPath, actionId, title: matching[0]?.title ?? task.record.title }, host);
+      this.openLiveVoice(undefined, { id, observedPath, actionId, title: matching[0]?.title ?? task.record.title }, host, onOpenSource);
     } catch (error) {
       new Notice(error instanceof Error ? error.message : "Could not open this objective chat.");
     }
@@ -1170,7 +1170,7 @@ export default class FjgTaskManagerPlugin extends Plugin {
 
   releaseObjectiveChatHost(host: HTMLElement): void { this.liveVoiceModal?.releaseObjectiveHost(host); }
 
-  openLiveVoice(context?: () => string, scope?: LiveObjectiveScope, host?: HTMLElement): void {
+  openLiveVoice(context?: () => string, scope?: LiveObjectiveScope, host?: HTMLElement, onOpenSource?: () => void): void {
     if (this.liveVoiceModal) {
       if (!this.liveVoiceModal.matchesObjective(scope)) {
         new Notice("Close the current Talk to Vault conversation before switching what you’re chatting with.");
@@ -1187,7 +1187,7 @@ export default class FjgTaskManagerPlugin extends Plugin {
             active_objectives: this.workspaceService.list().length })
     });
     this.liveVoiceModal = new LiveVoiceModal(this.app, this, describe, () => { this.liveVoiceModal = null; },
-      scope ? { objective: scope, workspace: this.objectiveFilesWorkspace, host } : undefined);
+      scope ? { objective: scope, workspace: this.objectiveFilesWorkspace, host, onOpenSource } : undefined);
     this.liveVoiceModal.open();
   }
 
