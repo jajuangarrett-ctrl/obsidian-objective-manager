@@ -2265,6 +2265,29 @@ body:has(> .menu:not([hidden]):not(.is-hidden)) .fjg-live-workspace-switch { vis
 .fjg-live-compact.fjg-live-short .fjg-live-controls { flex-wrap: nowrap; }
 .fjg-live-compact.fjg-live-short .fjg-live-controls button { font-size: var(--font-smallest, 12px); }
 
+/* A short mobile pane must reserve the composer before laying out mode buttons,
+   status and controls. Scroll those with the conversation, not the input row. */
+.fjg-live-conversation-body { display: contents; }
+.fjg-live-mobile-chat[data-typing="true"].modal-content,
+.fjg-live-mobile-chat[data-typing="true"].fjg-live-pane-content { overflow: hidden; overflow: clip; }
+.fjg-live-mobile-chat[data-typing="true"] > .fjg-live-conversation-body {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  gap: 4px;
+}
+.fjg-live-mobile-chat[data-typing="true"] > .fjg-live-conversation-body > * { flex: none; }
+.fjg-live-mobile-chat[data-typing="true"] .fjg-live-scroll { overflow: visible; }
+.fjg-live-mobile-chat .fjg-live-search-form { align-items: center; margin: 0; gap: 4px; }
+.fjg-live-mobile-chat .fjg-live-search-form .fjg-live-input-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.fjg-live-mobile-chat .fjg-live-search-form input { margin: 0; }
+.fjg-live-mobile-chat .fjg-live-hide-keyboard { display: inline-flex; min-width: 44px; }
+.fjg-live-mobile-chat .fjg-live-search-form > button { min-width: 44px; min-height: 44px; padding-inline: 8px; }
+
 /* The additive Objectives App View follows the width of its own Obsidian leaf. */
 .view-content.fjg-objectives-app,
 .fjg-objectives-app {

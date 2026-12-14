@@ -56,6 +56,7 @@ export class LiveVoiceModal extends Modal {
   private status!: HTMLElement;
   private coverage!: HTMLElement;
   private transcript!: HTMLElement;
+  private conversationBody!: HTMLElement;
   private sources!: HTMLElement;
   private updates!: HTMLElement;
   private audio!: HTMLAudioElement;
@@ -85,18 +86,20 @@ export class LiveVoiceModal extends Modal {
     if (this.rendered) return;
     this.rendered = true;
     const root = this.contentEl;
+    root.classList.toggle("fjg-live-mobile-chat", Platform.isMobile);
+    const body = this.conversationBody = root.createDiv({ cls: "fjg-live-conversation-body" });
     if (this.objectiveChat) root.addClass("fjg-live-objective-chat");
-    this.lockAnswerMode = mountAnswerModes(root, mode => {
+    this.lockAnswerMode = mountAnswerModes(body, mode => {
       this.answerMode = mode;
       this.coverage?.empty();
       this.sources?.empty();
     });
-    const info = root.createDiv({ cls: "fjg-live-info" });
+    const info = body.createDiv({ cls: "fjg-live-info" });
     info.createEl("p", { text: this.objectiveChat
       ? `${this.objectiveChat.objective.title} · Read-only · This ${this.objectiveChat.objective.actionId ? "action" : "objective"} and its Files folder only`
       : "Ask about your objectives or say what to change. Clear requests save immediately.", cls: "fjg-live-intro" });
     info.createEl("p", { text: microphoneDisclosure, cls: "fjg-live-caption" });
-    const { status, controls } = mountChatControls(root, "fjg-live-status", "fjg-live-controls", "Microphone off — press Start conversation");
+    const { status, controls } = mountChatControls(body, "fjg-live-status", "fjg-live-controls", "Microphone off — press Start conversation");
     this.status = status;
     this.startButton = controls.createEl("button", { text: "Start conversation", cls: "mod-cta" });
     this.startButton.addEventListener("click", () => void this.start());
@@ -120,7 +123,7 @@ export class LiveVoiceModal extends Modal {
     this.showNote = controls.createEl("button", { text: "Show note", cls: "fjg-live-show-note" });
     this.showNote.hidden = true;
     this.showNote.addEventListener("click", () => this.revealNote());
-    this.audioHome = root.createDiv();
+    this.audioHome = body.createDiv();
     this.audio = this.audioHome.createEl("audio", { attr: { autoplay: "", playsinline: "", "aria-label": "Assistant voice playback" } });
     this.audio.controls = !Platform.isMobile;
     this.playbackButton = controls.createEl("button", { text: "Play replies", cls: "fjg-live-playback" });
@@ -132,7 +135,7 @@ export class LiveVoiceModal extends Modal {
       });
     });
     this.stopSpokenReplies = mountSpokenReplies(controls.createEl("button", { text: "Speak replies", type: "button" }), this.audio, !Platform.isMobile, () => { this.playbackButton.hidden = true; });
-    const scroll = root.createDiv({ cls: "fjg-live-scroll" });
+    const scroll = body.createDiv({ cls: "fjg-live-scroll" });
     scroll.createEl("p", { text: microphoneDisclosure, cls: "fjg-live-caption fjg-live-mobile-policy" });
     scroll.createEl("p", { text: this.textDisclosure(), cls: "fjg-live-caption fjg-live-mobile-policy fjg-live-mobile-typing-policy" });
     this.coverage = scroll.createEl("p", { cls: "fjg-live-coverage", attr: { role: "status" } });
@@ -160,7 +163,7 @@ export class LiveVoiceModal extends Modal {
       panel.hidden = !open;
       toggle.setAttribute("aria-expanded", String(open));
       root.dataset.typing = String(open);
-      if (open) this.textInput.focus();
+      if (open) this.textInput.focus({ preventScroll: Platform.isMobile });
       else { this.textInput.blur(); toggle.focus({ preventScroll: true }); }
     };
     toggle.addEventListener("click", () => {
@@ -183,7 +186,7 @@ export class LiveVoiceModal extends Modal {
   private async submitText(): Promise<void> {
     if (this.closed || this.textButton.disabled) return;
     const text = this.textInput.value.trim();
-    if (!text) { this.status.setText("Type a message before sending."); this.textInput.focus(); return; }
+    if (!text) { this.status.setText("Type a message before sending."); this.textInput.focus({ preventScroll: Platform.isMobile }); return; }
     if (this.session?.active) {
       this.lastText = undefined;
       if (this.session.sendText(text)) { this.answerEvidence?.clear(); this.textInput.value = ""; }
@@ -366,7 +369,8 @@ export class LiveVoiceModal extends Modal {
       });
       item.createEl("blockquote", { text: source.quote, cls: "fjg-live-answer-quote" });
     }
-    if (this.sources.parentElement) this.sources.parentElement.scrollTop = card.offsetTop;
+    const scroll = this.chatScroll();
+    if (scroll) scroll.scrollTop += card.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
   }
 
   private async openObjective(taskId: string, _origin: "voice" | "reference", active: () => boolean = () => true): Promise<void> {
@@ -753,6 +757,11 @@ export class LiveVoiceModal extends Modal {
     }
   }
 
+  private chatScroll(): HTMLElement | null {
+    return Platform.isMobile && this.contentEl.dataset.typing === "true"
+      ? this.conversationBody : this.transcript.parentElement;
+  }
+
   private addTranscript(speaker: "You" | "Assistant", delta: string): void {
     if (this.closed) return;
     if (!this.lastText || speaker !== this.lastSpeaker) {
@@ -764,8 +773,10 @@ export class LiveVoiceModal extends Modal {
     this.lastText.appendText(delta);
     while (this.transcript.children.length > 80) this.transcript.firstElementChild?.remove();
     if (!this.containerEl.classList.contains("fjg-live-mobile") && !(this.objectiveChat && this.chatLeaf)) this.transcript.scrollTop = this.transcript.scrollHeight;
-    else if (this.transcript.parentElement && (!this.sources.childElementCount || speaker === "You")) {
-      this.transcript.parentElement.scrollTop = this.transcript.offsetTop + this.transcript.offsetHeight - this.transcript.parentElement.clientHeight;
+    else if (!this.sources.childElementCount || speaker === "You") {
+      const scroll = this.chatScroll();
+      if (scroll && this.transcript.getBoundingClientRect().bottom > scroll.getBoundingClientRect().bottom)
+        scroll.scrollTop += this.transcript.getBoundingClientRect().bottom - scroll.getBoundingClientRect().bottom;
     }
   }
 }

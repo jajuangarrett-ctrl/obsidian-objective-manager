@@ -1,3 +1,7 @@
+## 0.30.65 — Keep the mobile message box visible
+
+On iPhone, Talk to Vault reserves space above the keyboard for the input and Send button. If the pane is short, its controls and conversation scroll separately, including in the left-side split view. Hiding typing keeps your unsent draft.
+
 ## 0.30.64 — Compact Talk to Vault controls
 
 In Talk to Vault, use **Hide controls** to free chat space without ending the session or hiding the composer. **Show controls** brings back microphone, speech and session actions. **Copy answer** copies the displayed answer with numbered source names and quotes, without opening the sources.

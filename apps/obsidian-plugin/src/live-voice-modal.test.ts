@@ -159,6 +159,31 @@ describe("typed messages in the shared voice panel", () => {
     callbacks.busy(true); expect(root.all().find(el => el.attributes["aria-label"] === "Send message")?.disabled).toBe(true);
     modal.onClose(); expect(session.end).toHaveBeenCalled();
   });
+  it("reserves a separate mobile typing row and keeps drafts when toggling it", () => {
+    const wasMobile = ui.mobile;
+    ui.mobile = true;
+    try {
+      const { root, input, modal, plugin } = setup();
+      const type = root.all().find(el => el.text === "Type a message")!;
+      const hide = root.all().find(el => el.attributes["aria-label"] === "Hide typing")!;
+      const conversation = root.children.find(el => el.classes.has("fjg-live-conversation-body"))!;
+      const composer = root.children.find(el => el.classes.has("fjg-live-composer"))!;
+      expect(root.classes.has("fjg-live-mobile-chat")).toBe(true);
+      expect(conversation.contains(type)).toBe(false);
+      expect(conversation.all().some(el => el.text === "Hide controls")).toBe(true);
+      expect(composer.contains(input)).toBe(true);
+      type.handlers.get("click")!();
+      expect(root.dataset.typing).toBe("true");
+      expect(input.focus).toHaveBeenCalledWith({ preventScroll: true });
+      input.value = "A draft";
+      hide.handlers.get("click")!();
+      expect(root.dataset.typing).toBe("false");
+      type.handlers.get("click")!();
+      expect(input.value).toBe("A draft");
+      expect(plugin.resolveOpenAiApiKey).not.toHaveBeenCalled();
+      modal.close();
+    } finally { ui.mobile = wasMobile; }
+  });
   it("retains typed input when connection fails and does not send after close during key lookup", async () => {
     const session = { active: false, prepareTextInput: vi.fn(), dispose: vi.fn(), end: vi.fn(), start: vi.fn(), sendText: vi.fn() };
     vi.mocked(DashboardLiveSession).mockImplementation(function () { return session as never; });
