@@ -312,7 +312,7 @@ export class LiveVoiceModal extends Modal {
     } catch {
       session.dispose();
       if (this.closed || this.session !== session) return;
-      this.setState("error", "Could not read the saved OpenAI key. Check FJG Task Manager settings.");
+      this.setState("error", "Could not read the saved OpenAI key. Check FJG Objective Manager settings.");
     }
   }
 

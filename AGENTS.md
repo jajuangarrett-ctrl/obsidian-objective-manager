@@ -1,8 +1,8 @@
-# FJG Task Manager Development Guide
+# FJG Objective Manager Development Guide
 
 ## Source of truth
 
-This repository is the development source for FJG Task Manager. The installed vault plugin at `.obsidian/plugins/fjg-task-manager/` is build output.
+This repository is the development source for FJG Objective Manager. The installed vault plugin at `.obsidian/plugins/fjg-task-manager/` is build output.
 
 Markdown task workspaces are authoritative. The dashboard and desktop catalog are derived views.
 

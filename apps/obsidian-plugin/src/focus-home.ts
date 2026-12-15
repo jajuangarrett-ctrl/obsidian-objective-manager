@@ -12,7 +12,7 @@ import { parseTaskUpdatePreviews } from "./update-preview";
 import { localDateKey } from "./dashboard-date";
 import { OBJECTIVE_STATUS_CHOICES } from "./dashboard-model";
 import { actionCanChangeWhen, invertWhenChanges, WhenSelection, whenTarget, type WhenTarget } from "./bulk-when";
-import { canScheduleFocusObjective, canUseFocusObjective, FOCUS_LISTS, FOLLOW_UP_GROUP, focusDayLabel, focusGroups, searchFocusObjectives, type FocusList, type FocusAction } from "./focus-home-model";
+import { canScheduleFocusObjective, canUseFocusObjective, FOCUS_LISTS, FOLLOW_UP_GROUP, focusDeadlines, focusDayLabel, focusGroups, searchFocusObjectives, type FocusList, type FocusAction, type FocusDeadline } from "./focus-home-model";
 
 type Pane = 0 | 1;
 interface ObjectiveDetailSections {
@@ -56,6 +56,8 @@ export class FocusHome {
   private detailPath = "";
   private detailReturnKey = "";
   private readingWide = false;
+  private urgentOpen = true;
+  private urgentShowAll = false;
   private markdown?: Component;
   private cancelDayRefresh?: () => void;
   private readonly expandedFiles = new Set<string>();
@@ -85,6 +87,8 @@ export class FocusHome {
   }
 
   snapshot(root: HTMLElement): void {
+    const urgent = root.querySelector<HTMLDetailsElement>("details.fjg-focus-urgent");
+    if (urgent) this.urgentOpen = urgent.open;
     this.dispose();
     root.querySelectorAll<HTMLElement>("[data-focus-scroll]").forEach(el => {
       if (el.getClientRects().length) this.positions.set(el.dataset.focusScroll!,el.scrollTop);
@@ -484,6 +488,62 @@ export class FocusHome {
         }
       });
     };
+    const renderUrgent = (parent: HTMLElement) => {
+      const { dueToday, pastDue } = focusDeadlines(tasks, today);
+      const card = parent.createEl("details", { cls: "fjg-focus-urgent" });
+      card.open = this.urgentOpen;
+      card.addEventListener("toggle", () => { if (card.isConnected) this.urgentOpen = card.open; });
+      const summary = card.createEl("summary", { attr: { "data-focus-key": "focus-urgent" } });
+      setIcon(summary.createSpan({ cls: "fjg-focus-icon", attr: { "aria-hidden": "true", "data-tone": "red" } }), "calendar-clock");
+      summary.createSpan({ text: "Urgent", cls: "fjg-focus-urgent-title" });
+      const counts = summary.createSpan({ cls: "fjg-focus-urgent-counts" });
+      counts.createSpan({ text: `${dueToday.length} due today` });
+      counts.createSpan({ text: `${pastDue.length} past due`, cls: pastDue.length ? "fjg-focus-overdue" : undefined });
+      setIcon(summary.createSpan({ cls: "fjg-focus-icon fjg-focus-urgent-chevron", attr: { "aria-hidden": "true" } }), "chevron-down");
+      mountExpandedContent(card, () => {
+        const contents = card.createDiv({ cls: "fjg-focus-urgent-contents" });
+        if (!dueToday.length && !pastDue.length) {
+          contents.createEl("p", { text: "No open deadlines due today or past due." });
+          return;
+        }
+        const limit = 3;
+        // Keep both groups represented before allocating the remaining preview slots.
+        const todaySlots = Math.min(dueToday.length, pastDue.length ? limit - 1 : limit);
+        const pastSlots = Math.min(pastDue.length, limit - todaySlots);
+        const size = Math.min(dueToday.length, limit - pastSlots) + pastSlots;
+        const renderRows = (label: string, rows: FocusDeadline[], slots: number) => {
+          if (!rows.length) return;
+          const group = contents.createEl("section", { cls: "fjg-focus-urgent-group", attr: { "aria-label": label } });
+          group.createEl("h3", { text: label });
+          for (const { task, action, due } of rows.slice(0, this.urgentShowAll ? rows.length : slots)) {
+            const record = task.record;
+            const key = JSON.stringify(["focus-urgent-row", record.task_id, action?.id ?? null]);
+            const el = button(group, "", () => run(async () => {
+              taskNow(task);
+              this.activePane=0;this.selected[0]="";this.scheduleId="";this.readingWide=false;
+              this.detailId=record.task_id;this.detailPath=task.taskFile.path;this.detailReturnKey=key;
+              this.positions.delete("detail:"+record.task_id);jump("focus-objective-detail");
+            }), { cls: "fjg-focus-urgent-row", key, label: action ? `Open objective ${record.title} for action ${action.title}` : `Open urgent objective ${record.title}` });
+            el.createSpan({ text: action?.title ?? record.title, cls: "fjg-focus-urgent-row-title" });
+            const meta = el.createEl("small", { cls: "fjg-focus-meta" });
+            if (action) meta.createSpan({ text: `In ${record.title}` });
+            const status = action?.status ?? record.status;
+            meta.createSpan({ text: statusLabel(status) });
+            meta.createSpan({ text: due === today ? "Due today" : `Due ${focusDayLabel(due)}`, cls: due < today ? "fjg-focus-overdue" : undefined });
+            const plan = planningDay(action ? action.scheduled_for : record.scheduled_for);
+            if (plan > today) meta.createSpan({ text: `Follow up ${focusDayLabel(plan)}` });
+          }
+        };
+        renderRows("Due today", dueToday, size - pastSlots);
+        renderRows("Past due", pastDue, pastSlots);
+        const total = dueToday.length + pastDue.length;
+        if (total > limit) button(contents, this.urgentShowAll ? "Show fewer" : `View all ${total}`, () => {
+          this.urgentShowAll = !this.urgentShowAll;
+          // Start at the card, rather than moving focus to the end of a long list.
+          jump("focus-urgent");
+        }, { cls: "fjg-focus-urgent-more", pressed: this.urgentShowAll });
+      });
+    };
     if (searchSession) {
       const part = body.createEl("section", { cls: "fjg-focus-pane is-pane-0 fjg-focus-search", attr: { "aria-label": "Objective search" } });
       const head = part.createDiv({ cls: "fjg-focus-search-head" });
@@ -533,7 +593,9 @@ export class FocusHome {
       const activate=()=>{this.activePane=pane;shell.dataset.activePane=String(pane);};
       part.addEventListener("pointerdown",activate);
       part.addEventListener("focusin",activate);
-      const paneHeader=part.createDiv({cls:"fjg-focus-pane-header"});
+      const primaryScroll = pane === 0 ? part.createDiv({cls:"fjg-focus-scroll",attr:{"data-focus-scroll":scrollerKey}}) : undefined;
+      if (primaryScroll) renderUrgent(primaryScroll);
+      const paneHeader=(primaryScroll ?? part).createDiv({cls:"fjg-focus-pane-header"});
       const selectedList=picks.find(p=>p.key===list);
       const heading=paneHeader.createEl("h2",{cls:"fjg-focus-heading"});
       heading.dataset.tone=selectedList?.tone||"blue";
@@ -541,7 +603,7 @@ export class FocusHome {
       heading.createSpan({text:label(list)});
       if(list==="past-due") heading.createSpan({text:String(pastDueCount),cls:"fjg-focus-count",attr:{"aria-label":`${pastDueLabel}`}});
       button(paneHeader,"",()=>{this.picker=pane;this.search="";jump("focus-jump");},{icon:"chevron-down",label:pane?"Choose second list":"Choose primary list",key:pane?"focus-secondary-pick":"focus-primary-pick"});
-      const scroller=part.createDiv({cls:"fjg-focus-scroll",attr:{"data-focus-scroll":scrollerKey}});
+      const scroller=primaryScroll ?? part.createDiv({cls:"fjg-focus-scroll",attr:{"data-focus-scroll":scrollerKey}});
       const groups=focusGroups(tasks,list,today,areas);
       if(list==="logbook") {
         const count=groups.reduce((total,group)=>total+group.tasks.length,0);

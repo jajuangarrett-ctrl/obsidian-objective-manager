@@ -54,6 +54,10 @@ try {
   if (process.env.INSPECT === "1") {
     console.log(await page.locator(".view-content").ariaSnapshot());
     console.log(await page.locator(".view-content").evaluate(e => e.innerHTML.slice(0, 12000)));
+  } else if (process.env.ONLY_URGENT === "1") {
+    await checkUrgent(page,386,678,out);
+    await checkUrgent(page,871,520,out);
+    await checkUrgent(page,1200,700,out);
   } else if (process.env.ONLY_FOLLOW_UP === "1") {
     await checkFollowUp(page, 386, 678);
     await checkFollowUp(page, 871, 520);
@@ -355,8 +359,8 @@ async function runScenarios(page, out) {
   await pane1.getByRole("button",{name:"View all 2 past-due objectives"}).click();
   await pane1.getByRole("heading",{name:/Past Due/,level:2}).waitFor();
   assert.equal(await pane1.locator(".fjg-focus-row").count(),2);
-  assert.equal(await pane1.getByText(/Completed overdue fixture/).count(),0);
-  assert.equal(await pane1.getByText(/Confirm advisor coverage/).count(),0);
+  assert.equal(await pane1.locator(".fjg-focus-group").getByText(/Completed overdue fixture/).count(),0);
+  assert.equal(await pane1.locator(".fjg-focus-group").getByText(/Confirm advisor coverage/).count(),0);
   await pane1.getByRole("button",{name:"Choose primary list"}).click();
   const pickList=page.getByRole("navigation",{name:"Choose a focus list"});
   await pickList.getByRole("searchbox",{name:"Find a list"}).fill("wait");
@@ -916,4 +920,47 @@ async function checkFollowUp(page, width, height) {
   assert.equal(saved[0].due,"2026-12-07");
   await page.clock.setFixedTime(new Date());
   console.log(`Follow-up grouping, deadline, count, and resurfacing verified at ${width}px`);
+}
+
+async function checkUrgent(page,width,height,out) {
+  await page.setViewportSize({width,height});
+  await page.goto(url+"?urgent=1");
+  await page.waitForFunction(() => document.body.dataset.fixtureReady === "true");
+  const primary=page.locator(".fjg-focus-pane.is-pane-0");
+  const card=primary.locator(".fjg-focus-urgent"), header=card.locator("summary");
+  const rows=card.locator(".fjg-focus-urgent-row");
+  const box=await card.boundingBox(), heading=await primary.getByRole("heading",{name:"Today",exact:true,level:2}).boundingBox();
+  assert.ok(box.y < heading.y, "Urgent is above the primary list heading");
+  assert.equal(await page.locator(".fjg-focus-urgent").count(),1);
+  assert.ok(await header.evaluate(e=>e.parentElement.open));
+  assert.match(await header.innerText(),/2 due today/);
+  assert.match(await header.innerText(),/3 past due/);
+  assert.equal(await rows.count(),3);
+  assert.equal(await card.getByRole("region",{name:"Past due",exact:true}).getByRole("button").count(),1);
+  assert.match(await card.getByRole("button",{name:"Open urgent objective Urgent waiting with a future follow-up"}).innerText(),/Follow up/);
+  assert.ok(await rows.evaluateAll(list=>list.every(e=>e.getBoundingClientRect().height>=44)));
+  assert.ok(await card.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+  if(out)await page.screenshot({path:resolve(out,"urgent-"+width+".png")});
+  await header.click();
+  assert.equal(await rows.first().isVisible(),false);
+  await page.evaluate(()=>window.focusFixture.rerender());
+  assert.equal(await header.evaluate(e=>e.parentElement.open),false);
+  assert.match(await header.innerText(),/3 past due/);
+  await header.click();
+  await card.getByRole("button",{name:"View all 5"}).click();
+  assert.equal(await rows.count(),5);
+  assert.ok(!(await card.innerText()).includes("Urgent completed action"));
+  const action=card.getByRole("button",{name:"Open objective Urgent delegated parent for action Urgent delegated action"});
+  await action.click();
+  const detail=page.getByRole("region",{name:"Selected objective"});
+  await detail.getByRole("heading",{name:"Urgent delegated parent",exact:true}).waitFor();
+  if(width>=690){
+    const l=await primary.boundingBox(), r=await detail.boundingBox();
+    assert.ok(l && r && r.x>=l.x+l.width-1,"Objective detail opens to the right");
+  } else assert.equal(await primary.isVisible(),false);
+  await detail.getByRole("button",{name:"Back to lists"}).click();
+  assert.equal(await action.evaluate(e=>document.activeElement===e),true);
+  await card.getByRole("button",{name:"Show fewer"}).click();
+  assert.equal(await rows.count(),3);
+  console.log(`Urgent layout passed at ${width}px`);
 }

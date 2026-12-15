@@ -32,6 +32,36 @@ export const canUseFocusObjective = (t: IndexedTask) => !t.archived && !t.record
   && t.record.status !== "archived" && !isConvertedOriginal(t.record);
 export const canScheduleFocusObjective = (t: IndexedTask) => canUseFocusObjective(t) && t.record.status !== "completed";
 
+export type FocusDeadline = { task: IndexedTask; action?: FocusAction["action"]; due: string };
+
+/** Home urgency uses real deadlines only, regardless of planning day or open status. */
+export function focusDeadlines(tasks: readonly IndexedTask[], today: string) {
+  const dueToday: FocusDeadline[] = [], pastDue: FocusDeadline[] = [];
+  const seen = new Set<string>();
+  const add = (task: IndexedTask, due: string, action?: FocusDeadline["action"]) => {
+    if (!due || due > today) return;
+    (due === today ? dueToday : pastDue).push({ task, action, due });
+  };
+  for (const task of tasks) {
+    const r = task.record;
+    if (!canScheduleFocusObjective(task) || seen.has(r.task_id)) continue;
+    seen.add(r.task_id);
+    add(task, planningDay(r.due));
+    const actionIds = new Set<string>();
+    for (const action of r.subtasks) {
+      if (action.completed || action.status === "completed" || action.status === "archived" || actionIds.has(action.id)) continue;
+      actionIds.add(action.id);
+      add(task, planningDay(action.due), action);
+    }
+  }
+  const compare = (a: FocusDeadline, b: FocusDeadline) =>
+    a.due.localeCompare(b.due)
+    || (a.action?.title ?? a.task.record.title).localeCompare(b.action?.title ?? b.task.record.title)
+    || a.task.record.task_id.localeCompare(b.task.record.task_id)
+    || (a.action?.id ?? "").localeCompare(b.action?.id ?? "");
+  return { dueToday: dueToday.sort(compare), pastDue: pastDue.sort(compare) };
+}
+
 const searchText = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLocaleLowerCase();
 
 /** Search across Home lists, not just the currently visible date or status. */

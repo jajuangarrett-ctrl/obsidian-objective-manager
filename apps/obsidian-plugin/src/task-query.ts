@@ -165,7 +165,7 @@ function weeklyProjectStatus(
     count: relevant.length,
     no_results: noResults,
     message: noResults
-      ? "No active projects were found in FJG Task Manager."
+      ? "No active projects were found in FJG Objective Manager."
       : `Found ${summaries.length} active projects and ${relevant.length} open tasks that are overdue, due this week, or updated this week.`,
     projects: summaries,
     tasks: relevant

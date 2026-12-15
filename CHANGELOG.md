@@ -1,3 +1,9 @@
+## 0.30.66 — Urgent deadlines on Home
+
+- Home starts with a collapsible Urgent card for open objectives and actions due today or past due. A later When date does not hide a deadline. The preview shows both groups when applicable, and View all shows the rest.
+- Urgent rows open the objective in the existing split or compact detail view. Today and Follow-up are unchanged.
+- Use the FJG Objective Manager name in Obsidian and on GitHub. The stable plugin ID remains unchanged.
+
 ## 0.30.65 — Keep the mobile message box visible
 
 On iPhone, Talk to Vault reserves space above the keyboard for the input and Send button. If the pane is short, its controls and conversation scroll separately, including in the left-side split view. Hiding typing keeps your unsent draft.

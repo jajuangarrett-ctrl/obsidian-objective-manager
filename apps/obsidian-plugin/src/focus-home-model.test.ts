@@ -1,6 +1,6 @@
 import { describe,it,expect } from "vitest";
 import { createTaskRecord,parseTaskMarkdown,renderTaskMarkdown,validatePlanningDay } from "@fjg/task-core";
-import { focusGroups,addFocusDays,searchFocusObjectives,FOLLOW_UP_GROUP } from "./focus-home-model";
+import { focusDeadlines,focusGroups,addFocusDays,searchFocusObjectives,FOLLOW_UP_GROUP } from "./focus-home-model";
 import type { IndexedTask } from "./workspace-service";
 
 const anchor="2026-11-26";
@@ -138,4 +138,31 @@ it("defers only overdue items with a future When and resurfaces each once on its
   expect(parent.record.due).toBe("2026-12-15");
   expect(parent.record.subtasks[0].due).toBe(old);
   expect(labels(tasks,"waiting")).toEqual(["Past due, planned"]);
+});
+
+it("reports due-only urgency across open statuses without hiding planned follow-ups", () => {
+  const old = "2026-11-25", future = "2026-11-28";
+  const waiting = make("Waiting overdue","waiting",old,future,{subtasks:[
+    {id:"same",title:"A delegated action",due:anchor,status:"delegate",scheduled_for:future},
+    {id:"same",title:"Duplicate action",due:anchor,status:"waiting"},
+    {id:"done",title:"Checked",due:old,status:"waiting",completed:true},
+    {id:"done2",title:"Completed",due:old,status:"completed"},
+    {id:"arch",title:"Archived action",due:old,status:"archived"},
+    {id:"plan",title:"When only",scheduled_for:anchor,status:"waiting"}
+  ]});
+  const another = make("A second parent","on-hold",future,"",{subtasks:[
+    {id:"same",title:"Another action",due:anchor,status:"waiting"}
+  ]});
+  const records = [waiting, another, waiting, make("Today objective","inbox",anchor,future),
+    make("When only","do-first","",anchor), make("No date","do-first"), make("Future","ongoing",future,anchor),
+    make("Done","completed",old,"",{subtasks:[{id:"orphan",title:"Closed parent",due:old,status:"waiting"}]}),
+    make("Archived","archived",old), {...make("Archived scope","waiting",old),archived:true},
+    make("Archived source","waiting",old,"",{__fjgSourceArchived:true}),
+    make("Converted","waiting",old,"",{converted_to:{parent_task_id:"p",action_id:"a",converted_at:"now"}})];
+  const names = (items: ReturnType<typeof focusDeadlines>["dueToday"]) => items.map(e=>e.action?.title ?? e.task.record.title);
+  const deadlines = focusDeadlines(records,anchor);
+  expect(names(deadlines.dueToday)).toEqual(["A delegated action","Another action","Today objective"]);
+  expect(names(deadlines.pastDue)).toEqual(["Waiting overdue"]);
+  expect(focusDeadlines(records,"2026-11-27").dueToday).toHaveLength(0);
+  expect(focusDeadlines(records,"2026-11-27").pastDue).toHaveLength(4);
 });

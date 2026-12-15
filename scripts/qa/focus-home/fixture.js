@@ -65,6 +65,13 @@ if (new URL(location.href).searchParams.has("follow-up")) {
   parityTask.record.subtasks.push({id:"later-follow",title:"Check with HR",status:"waiting",completed:false,
     due,scheduled_for:tomorrow,history:`### ${day}T12:00:00Z\n\nSent the draft to HR.`});
 }
+if (new URL(location.href).searchParams.has("urgent")) {
+  tasks.push(make("Urgent waiting with a future follow-up", "waiting", {due:addFocusDays(day,-3),scheduled_for:tomorrow}));
+  tasks.push(make("Urgent delegated parent", "delegate", {due:later,subtasks:[
+    {id:"same",title:"Urgent delegated action",status:"delegate",due:day,scheduled_for:tomorrow},
+    {id:"done",title:"Urgent completed action",status:"completed",due:day}
+  ]}));
+}
 const duplicate=new Set();
 const get=id=>{if(duplicate.has(id))throw Error("Conflicting copies.");const t=tasks.find(t=>t.record.task_id===id);if(!t)throw Error("Not indexed");return t;};
 const app={workspace:{on:()=>()=>{},getLeaf:()=>({openFile:async file=>record("open-related")(file.path)})},vault:{getAllLoadedFiles:()=>[new TFolder(area)]}};

@@ -19,3 +19,5 @@ Objective chat is opened through Home at 1200, 871 and 386 px and from the legac
 Checklist reordering can be tested on its own with ONLY_CHECKLIST_ORDER=1. It opens a Home detail at 386, 871, and 1200 px, chooses a new position, verifies cancel and save, and checks hidden completed and delegated slots.
 
 Follow-ups can be tested independently with `ONLY_FOLLOW_UP=1`. The fixture reschedules an overdue objective via When and checks collapsed objective/action rows, progress previews, inclusive counts, and the date rollover on narrow and wide layouts.
+
+Run `ONLY_URGENT=1` for the urgent card at 386, 871, and 1200 px: preview limits, both date groups, disclosure state, counts, and existing detail navigation.

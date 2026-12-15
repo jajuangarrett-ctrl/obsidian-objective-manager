@@ -69,7 +69,7 @@ export class DashboardLiveSession {
     this.inputMode = inputMode;
     this.callbacks.state("connecting", inputMode === "text" ? "Connecting for typed messages and spoken replies… Microphone off." : "Connecting… Please wait before speaking.");
     try {
-      if (!apiKey.trim()) throw new Error("Add your OpenAI API key in FJG Task Manager settings.");
+      if (!apiKey.trim()) throw new Error("Add your OpenAI API key in FJG Objective Manager settings.");
       if ((inputMode === "voice" && !navigator.mediaDevices?.getUserMedia) || typeof RTCPeerConnection === "undefined") throw new Error("Live voice is not supported on this device.");
       const peer = this.peer = new RTCPeerConnection();
       peer.addEventListener("track", (event) => {

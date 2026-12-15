@@ -142,7 +142,7 @@ export async function testOpenAiKey(apiKey: string): Promise<void> {
 }
 
 function requireApiKey(apiKey: string): void {
-  if (!apiKey.trim()) throw new Error("Add an OpenAI API key in FJG Task Manager settings.");
+  if (!apiKey.trim()) throw new Error("Add an OpenAI API key in FJG Objective Manager settings.");
 }
 
 function pickSupportedMimeType(): string | undefined {

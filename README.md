@@ -2,6 +2,10 @@
 
 Objective workspaces with nested Actions for Obsidian, with a native dashboard, live update cards, voice/text quick capture, AI drafting, Gmail intake, Chrome clipping, safe agent updates, archive moves, and migration tooling.
 
+## See urgent deadlines on Home
+
+**Urgent** is the first card on Home. It lists open objectives and actions due today or past due, regardless of status or a later **When** date. Collapse it to keep just the counts, or choose **View all** to see every urgent deadline. Tap an item to open its objective in the right pane on wide split layouts, or in the detail view on narrow screens. The card does not change dates, statuses, or the Today and Follow-up lists.
+
 ## Schedule a follow-up from Home
 
 After logging an update, set **When** to a future follow-up date. For an action, open **Action details** to set its own **When**. Overdue items with a future When move out of the active list into the collapsed **Follow-up scheduled** group. Expand it to see the deadline, follow-up date and latest update, if there is one. A progress entry on its own does not defer anything.
@@ -128,10 +132,10 @@ migration but are no longer used for new tasks.
 
 ## Gmail task intake
 
-The `FJG Task Manager` Google Apps Script saves matching messages into
+The `FJG Objective Manager` Google Apps Script saves matching messages into
 `AI Team/Mira Emails/`. When a new email subject begins with `[Inbox]`,
 `[Do First]`, `[Do Soon]`, `[Delegate]`, `[Waiting]`, or `[On Hold]`, the saved
-note includes versioned intake metadata. FJG Task Manager detects that note,
+note includes versioned intake metadata. FJG Objective Manager detects that note,
 creates a normal task with the matching status, writes the stable task ID and
 final file path into the email note, and moves that original Markdown email
 into the task's current `Files/` folder.
@@ -141,7 +145,7 @@ without a supported status prefix remain ordinary notes. The email is moved,
 not copied, so no second active copy remains in `AI Team/Mira Emails/`. Gmail message IDs are
 used to create deterministic task and request IDs, making the import repeat-safe
 across plugin reloads and synchronization. Intake is enabled by default and its
-vault-relative folder can be changed in FJG Task Manager settings. If the task
+vault-relative folder can be changed in FJG Objective Manager settings. If the task
 or attachment move cannot finish, the original email remains in the intake
 folder and is retried safely.
 
@@ -226,7 +230,7 @@ automatically complete its parent. Existing tasks are never converted on startup
 
 Each native **Capture objective** card shows **Save location**, initially the configured Inbox. Choose **Choose folder**, search the same Programs and Areas picker used by Move objective, select a folder, then **Use this folder**. The selected path stays visible before **Create Objective**. **Cancel** leaves the current choice unchanged; **Use Inbox** restores the default for that card. Each card in a multiple-objective capture can have its own destination. The new objective, `updates.md`, and `Files/` are created directly in the selected objective-named workspace; no Inbox copy is created. Folder selection does not change People, project metadata, or agenda inclusion.
 
-Use **FJG Task Manager: Quick Capture Task**, the circle-plus ribbon icon, or **Capture Task** on the dashboard.
+Use **FJG Objective Manager: Quick Capture Task**, the circle-plus ribbon icon, or **Capture Task** on the dashboard.
 
 1. Type a rough task description or select **Dictate** and record it.
 2. Select **Draft Tasks**, or let drafting run automatically after transcription.
@@ -247,7 +251,7 @@ An iOS Shortcut can also URL-encode dictated text and open:
 obsidian://fjg-task-manager?text=<URL-encoded dictated text>
 ```
 
-Configure the OpenAI key, drafting model, transcription model, and automatic drafting behavior in FJG Task Manager settings.
+Configure the OpenAI key, drafting model, transcription model, and automatic drafting behavior in FJG Objective Manager settings.
 
 ## Review-first task updates
 
@@ -273,7 +277,7 @@ Selection is shared across these three views in the current plugin session, surv
 
 Task Manager generates `Task Manager Briefing.md` inside the configured active workspace root. The note is rebuilt from the authoritative Task Manager index whenever the dashboard refreshes. It contains every active and archived dashboard task grouped by project tag, plus task details and notes, status, due date, delegation, recent update history, and links back to the task and full update notes.
 
-Click **Open Task Briefing** in the dashboard (or run **FJG Task Manager: Open Task Briefing**) to regenerate and open the note directly in Obsidian. Then ask Claudian a natural-language question such as “What is the status of my projects this week?” while the briefing note is open. The dashboard's **Refresh** button also regenerates the briefing.
+Click **Open Task Briefing** in the dashboard (or run **FJG Objective Manager: Open Task Briefing**) to regenerate and open the note directly in Obsidian. Then ask Claudian a natural-language question such as “What is the status of my projects this week?” while the briefing note is open. The dashboard's **Refresh** button also regenerates the briefing.
 
 If Task Manager has no indexed data, the briefing states that no tasks or projects are available. If the note cannot be written or opened, Task Manager shows an error notice instead of opening an empty or invented result.
 
@@ -290,7 +294,7 @@ npm run check
 npm run install:vault -- --vault "/path/to/your/vault"
 ```
 
-Enable **FJG Task Manager** in Obsidian Community Plugins, then use **Open Task Dashboard** or **Quick Capture Task**.
+Enable **FJG Objective Manager** in Obsidian Community Plugins, then use **Open Task Dashboard** or **Quick Capture Task**.
 
 ## Load the Chrome extension
 
@@ -299,7 +303,7 @@ Enable **FJG Task Manager** in Obsidian Community Plugins, then use **Open Task 
 3. Choose **Load unpacked**.
 4. Select `apps/browser-clipper/dist`.
 5. Open the extension Settings.
-6. Copy the pairing token from Obsidian's FJG Task Manager settings and test the connection.
+6. Copy the pairing token from Obsidian's FJG Objective Manager settings and test the connection.
 
 The Chrome task catalog is loopback-only and read-only. All writes continue through `obsidian://fjg-task-clipper`.
 
@@ -353,7 +357,7 @@ npm run check
 npm run package:release
 ```
 
-The prior Taskboard, iOS app, Taskboard clipper, Obsidian-focused clipper, and bridge remain legacy references. FJG Task Manager is the active Obsidian task workflow.
+The prior Taskboard, iOS app, Taskboard clipper, Obsidian-focused clipper, and bridge remain legacy references. FJG Objective Manager is the active Obsidian task workflow.
 # Voice conversations
 
 Select **Talk to dashboard** in the dashboard header, then **Start conversation**. Allow microphone access when prompted. You can ask about objectives or request immediate changes, for example “What is due this week?”, “Move the budget review to Waiting”, or “Add an update to the budget review: I sent the draft.” The panel shows the conversation and successful saves. **Mute microphone** pauses your input; **End conversation** stops the call and further queued changes. Closing the panel also ends the call.
@@ -372,7 +376,7 @@ Choose **Talk to capture** in the capture window. GPT-Live-1 fills visible field
 
 Uses the plugin's saved OpenAI key or the existing FJG Objective Manager key. No keys are copied into releases. Touch controls support mobile layouts; update through BRAT on phones that do not sync plugin files. Physical phone microphone/playback verification remains necessary.
 
-The shared implementation is maintained in obsidian-task-manager/apps/obsidian-plugin/src/capture-live and copied into each capture plugin's src/capture-live so each plugin works independently. Keep those copies synchronized when fixing the shared protocol or form tools.
+The shared implementation is maintained in obsidian-objective-manager/apps/obsidian-plugin/src/capture-live and copied into each capture plugin's src/capture-live so each plugin works independently. Keep those copies synchronized when fixing the shared protocol or form tools.
 
 ## Broader live search
 
