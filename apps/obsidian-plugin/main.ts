@@ -1,3 +1,4 @@
+import { ObjectiveFilesBrowser } from "./src/objective-files-browser";
 import { captureActionLink, hasCaptureActionLink, type CaptureActionSource } from "./src/related-captures";
 import { ObjectiveCardView } from "./src/objective-card-view";
 import { OBJECTIVE_CARD_VIEW } from "./src/objective-card-view-type";
@@ -953,6 +954,12 @@ export default class FjgTaskManagerPlugin extends Plugin {
       console.error("[FJG Objective Manager] Could not open objective file location", error);
       new Notice(`Could not open file location: ${error instanceof Error ? error.message : String(error)}`);
     }
+  }
+
+  browseTaskFiles(taskId: string): void {
+    const task = this.workspaceService.getById(taskId);
+    const { folderPath } = this.workspaceService.copyFolderForTask(taskId);
+    new ObjectiveFilesBrowser(this.app, task.record.title, folderPath).open();
   }
 
   async showTaskFileLocationInFileFocus(taskId: string): Promise<void> {

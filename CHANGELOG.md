@@ -1,3 +1,8 @@
+## 0.30.67 — Browse objective files from the dashboard
+
+- Click **Show in file** to browse the objective’s Files folder in Obsidian, including PDFs, images, and subfolders. The window has Back, Forward, Up, and a current-folder filter. Browsing does not create folders.
+- Option–Shift–click (Alt–Shift on Windows/Linux) keeps the existing FJG File Focus sidebar reveal.
+
 ## 0.30.66 — Urgent deadlines on Home
 
 - Home starts with a collapsible Urgent card for open objectives and actions due today or past due. A later When date does not hide a deadline. The preview shows both groups when applicable, and View all shows the rest.

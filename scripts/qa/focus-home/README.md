@@ -21,3 +21,5 @@ Checklist reordering can be tested on its own with ONLY_CHECKLIST_ORDER=1. It op
 Follow-ups can be tested independently with `ONLY_FOLLOW_UP=1`. The fixture reschedules an overdue objective via When and checks collapsed objective/action rows, progress previews, inclusive counts, and the date rollover on narrow and wide layouts.
 
 Run `ONLY_URGENT=1` for the urgent card at 386, 871, and 1200 px: preview limits, both date groups, disclosure state, counts, and existing detail navigation.
+
+Objective Files browsing is checked at 386 and 871 px: a tap opens the objective’s actual folder, Alt–Shift–click takes the sidebar route only, and subfolders, Back/Forward/Up, filtering, and opening a non-Markdown attachment work.

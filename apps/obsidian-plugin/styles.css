@@ -2955,3 +2955,35 @@ body.is-mobile .fjg-live-answer-modes button { min-height: 44px; touch-action: m
 .fjg-focus-home button.fjg-focus-urgent-more {
   background: transparent; box-shadow: none; color: var(--focus-accent); border: 0; padding: 0 5px;
 }
+
+/* Keep the objective folder browser compact on the Duo. */
+.fjg-objective-files-browser .modal-content { min-width: 0; }
+.fjg-objective-files-title {
+  overflow: hidden;
+  margin-bottom: 8px;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fjg-objective-files-controls { display: flex; gap: 6px; margin-bottom: 8px; }
+.fjg-objective-files-controls button { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding-inline: 8px; }
+.fjg-objective-files-controls button span:first-child { display: inline-flex; }
+.fjg-objective-files-controls button svg { width: 14px; height: 14px; }
+.fjg-objective-files-browser .fjg-task-folder-path { margin-bottom: 8px; }
+.fjg-objective-files-filter { width: 100%; margin-bottom: 8px; }
+.fjg-objective-files-browser .fjg-task-folder-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: min(55vh, 520px);
+}
+.fjg-objective-files-browser .fjg-task-folder-entry {
+  flex: 0 0 auto;
+  width: 100%;
+  min-height: 44px;
+  padding-block: 4px;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+}
+.fjg-objective-files-browser .fjg-task-folder-entry-icon { width: 26px; height: 26px; }
+.fjg-objective-files-controls button:last-child { margin-inline-start: auto; }

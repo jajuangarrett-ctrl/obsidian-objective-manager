@@ -500,7 +500,6 @@ async function runScenarios(page, out) {
     const click = (name) => selected.getByRole("button",{name,exact:true}).tap();
     for(const [name, action] of [
       [`Choose People for ${title}`, "people"],
-      [`Reveal the objective Files location in FJG File Focus for ${title}`, "reveal"],
       [`Copy the objective attachment folder path for ${title}`, "copy"],
       [`Add an update to ${title}`, "add-update"],
       ["Review Files", "review"], ["View Review", "review"],
@@ -530,6 +529,30 @@ async function runScenarios(page, out) {
     await source.tap();
     await review.waitFor({state:"detached"});
     assert.deepEqual(await page.evaluate(()=>window.fixtureEvents.at(-1)),{action:"review-source",args:["Reports/Synthetic briefing.md"]});
+    const browse = selected.getByRole("button", { name: `Browse the objective Files folder for ${title}` });
+    const folder = page.getByRole("dialog", { name: "Objective files", exact: true });
+    await browse.click({ modifiers: ["Alt", "Shift"] });
+    assert.deepEqual(await page.evaluate(()=>window.fixtureEvents.at(-1)), { action: "reveal", args: ["obj_4"] });
+    assert.equal(await folder.count(),0);
+    await browse.tap();
+    await folder.waitFor();
+    assert.equal(await folder.getByRole("button",{name:"Up",exact:true}).isDisabled(),true);
+    assert.equal(await folder.getByRole("button",{name:"Open file Campus photo.png"}).isVisible(),true);
+    await folder.getByRole("button",{name:"Open folder Reports"}).tap();
+    await folder.getByRole("button",{name:"Open file Evidence.pdf"}).waitFor();
+    await folder.getByRole("button",{name:"Back",exact:true}).tap();
+    await folder.getByRole("button",{name:"Open folder Reports"}).waitFor();
+    await folder.getByRole("button",{name:"Forward",exact:true}).tap();
+    await folder.getByRole("button",{name:"Open file Evidence.pdf"}).waitFor();
+    await folder.getByRole("button",{name:"Up",exact:true}).tap();
+    const filter=folder.getByRole("searchbox",{name:"Filter this folder"});
+    await filter.fill("not-present");
+    await folder.getByText("No matches in this folder.").waitFor();
+    await filter.fill("photo");
+    assert.equal(await folder.getByRole("button",{name:"Open folder Reports"}).count(),0);
+    await folder.getByRole("button",{name:"Open file Campus photo.png"}).tap();
+    await folder.waitFor({state:"detached"});
+    assert.deepEqual(await page.evaluate(()=>window.fixtureEvents.at(-1)),{action:"open-related",args:["08 Tasks/Inbox/Files/Confirm advisor coverage/Files/Campus photo.png"]});
     await selected.getByText("People: Example colleague · On agendas",{exact:true}).waitFor();
     assert.equal(await selected.getByRole("button",{name:/Finder/}).count(),0);
     const files=selected.getByRole("button",{name:"Files · 1",exact:true});

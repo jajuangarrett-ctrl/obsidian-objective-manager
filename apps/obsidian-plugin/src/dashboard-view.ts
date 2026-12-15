@@ -1077,10 +1077,19 @@ export class TaskDashboardView extends ItemView {
       cls: "fjg-task-file-focus-button",
       attr: {
         type: "button",
-        "aria-label": `Reveal the objective Files location in FJG File Focus for ${task.record.title}`
+        "aria-label": `Browse the objective Files folder for ${task.record.title}`,
+        title: Platform.isMacOS && Platform.isDesktopApp
+          ? "Browse objective files. Option–Shift–click to reveal in FJG File Focus."
+          : Platform.isDesktopApp
+            ? "Browse objective files. Alt–Shift–click to reveal in FJG File Focus."
+            : "Browse objective files."
       }
     });
-    fileFocusLocation.addEventListener("click", invoke(() => this.taskPlugin.showTaskFileLocationInFileFocus(id)));
+    fileFocusLocation.addEventListener("click", (event) => invoke(() =>
+      event.altKey && event.shiftKey
+        ? this.taskPlugin.showTaskFileLocationInFileFocus(id)
+        : this.taskPlugin.browseTaskFiles(id)
+    )());
     const copyPath = controls.createEl("button", {
       cls: "fjg-task-copy-path-button",
       attr: { type: "button", "aria-label": `Copy the objective attachment folder path for ${task.record.title}` }

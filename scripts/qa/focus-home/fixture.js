@@ -1,3 +1,4 @@
+import { ObjectiveFilesBrowser } from "../../../apps/obsidian-plugin/src/objective-files-browser.ts";
 import { ActionWorkspaceModal } from "../../../apps/obsidian-plugin/src/action-workspace-modal.ts";
 import { LiveVoiceModal } from "../../../apps/obsidian-plugin/src/live-voice-modal.ts";
 import { LiveConversationView } from "../../../apps/obsidian-plugin/src/live-conversation-view.ts";
@@ -75,6 +76,15 @@ if (new URL(location.href).searchParams.has("urgent")) {
 const duplicate=new Set();
 const get=id=>{if(duplicate.has(id))throw Error("Conflicting copies.");const t=tasks.find(t=>t.record.task_id===id);if(!t)throw Error("Not indexed");return t;};
 const app={workspace:{on:()=>()=>{},getLeaf:()=>({openFile:async file=>record("open-related")(file.path)})},vault:{getAllLoadedFiles:()=>[new TFolder(area)]}};
+const attachments = new Map();
+const filesRoot = new TFolder(parityTask.folderPath + "/Files");
+const attachmentsSubfolder = new TFolder(filesRoot.path + "/Reports");
+const evidence = new TFile(attachmentsSubfolder.path + "/Evidence.pdf");
+const photo = new TFile(filesRoot.path + "/Campus photo.png");
+filesRoot.children = [photo, ...parityTask.relatedFiles.map(row => row.file), attachmentsSubfolder];
+attachmentsSubfolder.children = [evidence];
+for (const entry of [filesRoot, ...filesRoot.children, evidence]) attachments.set(entry.path, entry);
+app.vault.getAbstractFileByPath = path => attachments.get(path) ?? null;
 let saveGate;
 const holdSave=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});saveGate={promise,resolve,reject};};
 const gate=async()=>{if(saveGate){const pending=saveGate; await pending.promise;}};
@@ -121,7 +131,7 @@ const plugin={app,releaseObjectiveChatHost:()=>{},objectiveSelection:new Objecti
   new ObjectiveFileReviewModal(app,{view:async()=>saved},{id,observedPath},mode,
     async source=>record("review-source")(source.path)).open();
 },openPeoplePicker:record("people"),
- openTaskFileLocation:record("finder"),showTaskFileLocationInFileFocus:record("reveal"),copyTaskFolderPath:record("copy"),openUpdateModal:record("add-update"),
+ browseTaskFiles:id=>{const t=get(id);new ObjectiveFilesBrowser(app,t.record.title,t.folderPath+"/Files").open();},openTaskFileLocation:record("finder"),showTaskFileLocationInFileFocus:record("reveal"),copyTaskFolderPath:record("copy"),openUpdateModal:record("add-update"),
  openTaskFileModal:record("add-file"),openDeleteObjectiveModal:record("delete-preview"),openArchiveTaskModal:record("complete-confirmation"),openTaskDueDateModal:(id)=>{const {record:r}=get(id);new TaskDueDateModal(app,r.title,r.due,async (due)=>{window.fixtureEvents.push({action:"save-deadline",old:r.due,due});r.due=due;view.render();}).open();},openObjectiveWorkspace:(id,folder,actions)=>{record("files")(id,folder,actions);if(actions)new ObjectiveWorkspaceModal(app,plugin,id,folder,actions).open();},openTaskUpdates:record("updates"),openRenameTaskModal:(id)=>{
    record("rename")(id);
    if(!window.focusFixture.testRenameDialog) return;
