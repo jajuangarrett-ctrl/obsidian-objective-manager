@@ -53,6 +53,7 @@ export class VaultObjectiveReviewWorkspace implements ReviewWorkspace {
     private readonly app: App,
     private readonly tasks: TaskWorkspaceService,
     private readonly getSettings: () => TaskManagerSettings,
+    private readonly stateNamespace: "" | "update." = "",
   ) {}
 
   private objectId(entry: TFile | TFolder): number {
@@ -92,7 +93,7 @@ export class VaultObjectiveReviewWorkspace implements ReviewWorkspace {
     if (!safeReviewPath(active)) throw invalidStorage();
     const stateFolder = active + "/" + REVIEW_STORE_FOLDER;
     if (files === stateFolder || encloses(stateFolder, files) || encloses(files, stateFolder)) throw invalidScope();
-    return { task, action, files, stateFolder, state: stateFolder + "/" + stateName + REVIEW_STORE_SUFFIX };
+    return { task, action, files, stateFolder, state: stateFolder + "/" + this.stateNamespace + stateName + REVIEW_STORE_SUFFIX };
   }
 
   private desktop(): DesktopRuntime | null {

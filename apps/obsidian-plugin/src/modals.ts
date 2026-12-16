@@ -748,14 +748,21 @@ export class TextEntryModal extends Modal {
     app: App,
     private readonly titleText: string,
     private readonly buttonText: string,
-    private readonly submit: (text: string) => Promise<void>
+    private readonly submit: (text: string) => Promise<void>,
+    private readonly draftFromFiles?: () => void
   ) {
     super(app);
   }
 
   onOpen(): void {
     this.setTitle(this.titleText);
-    new Setting(this.contentEl).setName("Update").addTextArea((area) => {
+    if (this.draftFromFiles) new Setting(this.contentEl).addButton(button => button
+      .setButtonText("Draft from new files")
+      .onClick(() => {
+        try { this.draftFromFiles?.(); }
+        catch (error) { new Notice(error instanceof Error ? error.message : "Could not open AI update."); }
+      }));
+    new Setting(this.contentEl).setName("Manual update").addTextArea((area) => {
       area.inputEl.rows = 8;
       area.inputEl.setAttribute("autocapitalize", "none");
       area.onChange((value) => this.text = value);

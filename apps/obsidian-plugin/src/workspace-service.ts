@@ -1203,12 +1203,18 @@ export class TaskWorkspaceService {
   async appendUpdate(taskId: string, input: TaskUpdateInput): Promise<IndexedTask> {
     const task = this.getById(taskId);
     const updatesFile = await this.ensureUpdatesFile(task);
-    const current = await this.app.vault.read(updatesFile);
-    const next = appendUpdateMarkdown(current, input);
-    if (next !== current) {
-      await this.app.vault.modify(updatesFile, next);
-      await this.touchTask(task, input.createdAt ? new Date(input.createdAt) : new Date());
+    let changed = false;
+    const append = (current: string) => {
+      const next = appendUpdateMarkdown(current, input);
+      changed = next !== current;
+      return next;
+    };
+    if (typeof this.app.vault.process === "function") await this.app.vault.process(updatesFile, append);
+    else {
+      const next = append(await this.app.vault.read(updatesFile));
+      if (changed) await this.app.vault.modify(updatesFile, next);
     }
+    if (changed) await this.touchTask(task, input.createdAt ? new Date(input.createdAt) : new Date());
     await this.refresh();
     return this.getById(taskId);
   }

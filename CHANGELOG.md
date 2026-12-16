@@ -1,3 +1,8 @@
+## 0.30.72 — Draft objective updates from new files
+
+- The Update button still accepts manual entries. Draft from new files now lets you choose objective files, send only those items to OpenAI using the existing key, and edit the result before adding it to Recent Updates.
+- Reviewed content isn’t sent again unless it changes. Drafts survive closing the panel. Unchecked or unsupported files stay out of the request.
+
 ## 0.30.71 — Blue When dates on Home
 
 - Show When dates in blue in Home’s Urgent card, lists, and objective detail. Due dates keep their existing colors.

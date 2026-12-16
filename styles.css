@@ -2991,3 +2991,9 @@ body.is-mobile .fjg-live-answer-modes button { min-height: 44px; touch-action: m
 }
 .fjg-objective-files-browser .fjg-task-folder-entry-icon { width: 26px; height: 26px; }
 .fjg-objective-files-controls button:last-child { margin-inline-start: auto; }
+
+/* Scoped to the AI update picker; preserve the existing objective layout. */
+.fjg-ai-update-file-list { max-height: min(32vh, 18rem); overflow: auto; }
+.fjg-ai-update-choice { display: flex; align-items: center; gap: .65rem; min-height: 44px; padding: .25rem .45rem; overflow-wrap: anywhere; }
+.fjg-ai-update-choice input { flex: none; margin: 0; }
+.fjg-ai-update-draft { width: 100%; min-height: 8rem; resize: vertical; }

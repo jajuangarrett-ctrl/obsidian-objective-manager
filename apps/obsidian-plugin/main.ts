@@ -1,3 +1,5 @@
+import { ObjectiveAiUpdateService } from "./src/objective-ai-update";
+import { ObjectiveAiUpdateModal } from "./src/objective-ai-update-modal";
 import { ObjectiveFilesBrowser } from "./src/objective-files-browser";
 import { captureActionLink, hasCaptureActionLink, type CaptureActionSource } from "./src/related-captures";
 import { ObjectiveCardView } from "./src/objective-card-view";
@@ -71,6 +73,7 @@ export default class FjgTaskManagerPlugin extends Plugin {
   workspaceService!: TaskWorkspaceService;
   private objectiveFilesWorkspace!: VaultObjectiveReviewWorkspace;
   private objectiveFileReviewService!: ObjectiveFileReviewService;
+  private objectiveAiUpdates!: ObjectiveAiUpdateService;
   readonly objectiveSelection = new ObjectiveSelection();
   private readonly deleteCapabilities = new DeleteCapabilities();
   private readonly catalogServer = new TaskCatalogServer();
@@ -90,6 +93,11 @@ export default class FjgTaskManagerPlugin extends Plugin {
     this.objectiveFilesWorkspace = new VaultObjectiveReviewWorkspace(this.app, this.workspaceService, () => this.settings);
     this.objectiveFileReviewService = new ObjectiveFileReviewService(
       this.objectiveFilesWorkspace,
+      () => this.settings.openAiApiKey,
+    );
+
+    this.objectiveAiUpdates = new ObjectiveAiUpdateService(
+      new VaultObjectiveReviewWorkspace(this.app, this.workspaceService, () => this.settings, "update."),
       () => this.settings.openAiApiKey,
     );
 
@@ -714,6 +722,21 @@ export default class FjgTaskManagerPlugin extends Plugin {
       await this.workspaceService.appendUpdate(taskId, { actor: "Franklin", text, type: "update" });
       new Notice(`Objective updated: ${task.record.title}`);
       this.refreshDashboard();
+    }, () => {
+      guard();
+      const target = { id: taskId, observedPath };
+      new ObjectiveAiUpdateModal(this.app, this.objectiveAiUpdates, target, async (draft, text) => {
+        guard();
+        const current = this.workspaceService.getById(taskId);
+        if (current.taskFile.path !== observedPath || current.archived || current.record.converted_to)
+          throw new Error("The objective moved or became read-only. No update was saved.");
+        const folder = this.workspaceService.copyFolderForTask(taskId).folderPath;
+        await this.workspaceService.appendUpdate(taskId, {
+          actor: "Franklin (AI-assisted)", text, type: "update", requestId: draft.id,
+          relatedFiles: draft.sources.map(path => folder + "/" + path).filter(path => !/[\[\]#|<>\r\n]/.test(path)),
+        });
+        this.refreshDashboard();
+      }).open();
     }).open();
   }
 
