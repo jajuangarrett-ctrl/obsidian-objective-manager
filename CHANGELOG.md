@@ -1,3 +1,7 @@
+## 0.30.70 — Clear bulk dates on Home
+
+- Use **Clear date** in Bulk When or Bulk Due to remove only that date from selected objectives and actions. Undo restores the previous dates when the selections still match.
+
 ## 0.30.69 — Bulk Status on Home
 
 - Select objectives and actions, then use **Bulk Status** to set one status for the batch. The change keeps When and Due dates, files, and unselected actions as they are. Undo restores prior statuses without overwriting later status edits. The bulk menu does not archive or delete items.

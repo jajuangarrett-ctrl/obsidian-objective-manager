@@ -292,15 +292,14 @@ export class FocusHome {
       const controls=panel.createDiv({cls:"fjg-focus-bulk-when-controls"});
       const input=controls.createEl("input",{type:"date",attr:{"aria-label":`New ${bulkLabel} date`,"data-focus-key":"focus-bulk-date"}});
       input.value=this.bulkDay;
-      const apply=button(controls,"Apply",()=>run(async()=>{
-        const day=validatePlanningDay(this.bulkDay);
-        if(!day || !chosen.length)return;
+      const saveDate=async(day:string)=>{
+        if(!chosen.length)return;
         const results=await save(chosen.map(item=>({...item,day})));
         this.bulkField=undefined;this.whenSelection.clear();this.bulkDay="";this.bulkStatus="";
         const {changed,unchanged,skipped}=results;
         const summary=[
-          changed.length?`Updated ${bulkLabel} for ${changed.length} ${changed.length===1?"item":"items"}`:"",
-          unchanged.length?`${unchanged.length} already on that date`:"",
+          changed.length?`${day?"Updated":"Cleared"} ${bulkLabel} for ${changed.length} ${changed.length===1?"item":"items"}`:"",
+          unchanged.length?`${unchanged.length} ${day?"already on that date":"already without a date"}`:"",
           skipped.length?`${skipped.length} skipped because they changed, were unavailable, or couldn't be saved`:"",
         ].filter(Boolean).join(" · ");
         if(changed.length) this.undo={text:summary,apply:async()=>{
@@ -311,7 +310,14 @@ export class FocusHome {
         }};
         if(skipped.length || !changed.length) new Notice(summary || `No ${bulkLabel} dates changed.`);
         this.restoreKey=bulkKey(bulkField);this.plugin.refreshDashboard();
+      };
+      const apply=button(controls,"Apply",()=>run(async()=>{
+        const day=validatePlanningDay(this.bulkDay);
+        if(day)await saveDate(day);
       },apply),{cls:"mod-cta"});
+      const clear=button(controls,"Clear date",()=>run(()=>saveDate(""),clear));
+      clear.title=`Remove the ${bulkLabel} date from selected items without changing the other date`;
+      clear.disabled=!chosen.some(item=>Boolean(item.prior));
       const readValue=()=>{this.bulkDay=input.value;apply.disabled=!this.bulkDay || !chosen.length;};
       input.addEventListener("input",readValue);input.addEventListener("change",readValue);readValue();
       button(controls,"Cancel",()=>{if(!this.busy)closeBulk();});

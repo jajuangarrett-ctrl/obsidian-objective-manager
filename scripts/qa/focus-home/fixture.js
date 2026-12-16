@@ -97,7 +97,7 @@ function changeFixtureDates(field,changes) {
    if(change.prior===change.day){result.unchanged.push(change);continue;}
    target[field]=change.day;
    result.changed.push(change);
-   window.fixtureEvents.push({action:"bulk-date",field,actionId:change.actionId,day:change.day,scheduled:target.scheduled_for,status:target.status});
+   window.fixtureEvents.push({action:"bulk-date",field,actionId:change.actionId,day:change.day,scheduled:target.scheduled_for,due:target.due,status:target.status});
  }
  return result;
 }

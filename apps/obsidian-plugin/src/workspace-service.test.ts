@@ -2654,6 +2654,37 @@ it("bulk When rejects stale and closed targets, leaves sibling edits intact, and
   expect(service.getById(open.record.task_id).record.subtasks[1].scheduled_for).toBeUndefined();
 });
 
+it.each(["due","scheduled_for"] as const)("bulk clear removes only %s from selected objectives and actions and can be undone", async field => {
+  const {service}=createService(true);
+  await service.initialize();
+  const objective=await service.createTask({title:"Clear only selected dates",due:"2026-12-15",scheduledFor:"2026-12-21",initialActions:["Selected","Unselected","Already blank"]});
+  const id=objective.record.task_id;
+  const [selected,unselected]=objective.record.subtasks;
+  const {whenTarget,invertWhenChanges}=await import("./bulk-when");
+  const other=field==="due"?"scheduled_for":"due";
+  const save=field==="due"?service.bulkChangeDueDates.bind(service):service.bulkChangePlanningDays.bind(service);
+  for(const action of [selected,unselected])await service.updateSubtask(id,action.id,{due:"2026-12-16"});
+  const prepared=service.getById(id);
+  await service.bulkChangePlanningDays(prepared.record.subtasks.slice(0,2).map(action=>({...whenTarget(prepared,action),day:"2026-12-23"})));
+  const before=service.getById(id);
+  const [first,second,alreadyBlank]=before.record.subtasks;
+  const targets=[whenTarget(before,undefined,field),whenTarget(before,first,field),whenTarget(before,alreadyBlank,field)];
+  const result=await save(targets.map(target=>({...target,day:""})));
+  expect(result.changed).toHaveLength(2);
+  expect(result.unchanged).toHaveLength(1);
+  expect(result.skipped).toEqual([]);
+  const after=service.getById(id).record;
+  expect(after[field]||"").toBe("");
+  expect(after[other]).toBe(before.record[other]);
+  expect(after.subtasks[0][field]||"").toBe("");
+  expect(after.subtasks[0][other]).toBe(first[other]);
+  expect(after.subtasks[1]).toEqual(second);
+  const undo=await save(invertWhenChanges(result.changed));
+  expect(undo.changed).toHaveLength(2);
+  expect(service.getById(id).record[field]).toBe(before.record[field]);
+  expect(service.getById(id).record.subtasks[0][field]).toBe(first[field]);
+});
+
 it("bulk Due saves objectives and actions without changing their When dates, and undo only restores matching deadlines", async () => {
   const {service,vault}=createService(true);
   await service.initialize();

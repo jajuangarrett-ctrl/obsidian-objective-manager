@@ -1009,6 +1009,7 @@ async function checkBulkDue(page,width,height) {
   await due.click();
   const panel=page.getByRole("region",{name:"Bulk Due",exact:true});
   const card=page.locator(".fjg-focus-urgent");
+  assert.ok(await panel.getByRole("button",{name:"Clear date",exact:true}).isDisabled());
   await card.getByRole("button",{name:/^Select objective Confirm advisor coverage for bulk Due$/}).click();
   await card.getByRole("button",{name:/^Select action Urgent delegated action for bulk Due$/}).click();
   assert.match(await panel.innerText(),/2 selected/);
@@ -1030,10 +1031,34 @@ async function checkBulkDue(page,width,height) {
   await when.click();
   const whenPanel=page.getByRole("region",{name:"Bulk When",exact:true});
   assert.match(await whenPanel.innerText(),/0 selected/);
-  await whenPanel.getByRole("button",{name:"Cancel",exact:true}).click();
-  assert.equal(await panel.isVisible(),false);
+  const whenClear=whenPanel.getByRole("button",{name:"Clear date",exact:true});
+  assert.ok(await whenClear.isDisabled());
+  await card.getByRole("button",{name:/^Select action Urgent delegated action for bulk When$/}).click();
+  assert.ok(await whenClear.isEnabled());
+  await whenClear.click();
+  await page.getByText("Cleared When for 1 item",{exact:true}).waitFor();
+  assert.match(await card.locator("summary").innerText(),/2 due today/);
+  assert.deepEqual(await page.evaluate(()=>window.fixtureEvents.filter(e=>e.action==="bulk-date").at(-1)),
+    {action:"bulk-date",field:"scheduled_for",actionId:"same",day:"",scheduled:"",due:"2026-12-15",status:"delegate"});
+  await page.getByRole("button",{name:"Undo",exact:true}).click();
+  await page.waitForFunction(()=>window.fixtureEvents.filter(e=>e.action==="bulk-date").length===6);
+  await due.click();
+  await card.getByRole("button",{name:/^Select objective Confirm advisor coverage for bulk Due$/}).click();
+  await card.getByRole("button",{name:/^Select action Urgent delegated action for bulk Due$/}).click();
+  const dueClear=panel.getByRole("button",{name:"Clear date",exact:true});
+  const bounds=await dueClear.boundingBox();
+  assert.ok(bounds && bounds.x>=0 && bounds.x+bounds.width<=width,"clear control fits the Home pane");
+  await dueClear.click();
+  await page.getByText("Cleared Due for 2 items",{exact:true}).waitFor();
+  assert.match(await card.locator("summary").innerText(),/0 due today/);
+  const cleared=await page.evaluate(()=>window.fixtureEvents.filter(e=>e.action==="bulk-date").slice(-2));
+  assert.ok(cleared.every(e=>e.field==="due" && e.day==="" && e.due===""));
+  assert.equal(cleared.find(e=>e.actionId==="same").scheduled,"2026-12-16");
+  await page.getByRole("button",{name:"Undo",exact:true}).click();
+  await page.waitForFunction(()=>window.fixtureEvents.filter(e=>e.action==="bulk-date").length===10);
+  assert.match(await card.locator("summary").innerText(),/2 due today/);
   assert.ok(await card.getByRole("button",{name:"Open urgent objective Confirm advisor coverage"}).isVisible());
-  console.log(`Bulk Due select/apply/undo and mode switch passed at ${width}px`);
+  console.log(`Bulk When / Due apply, clear, undo and mode switch passed at ${width}px`);
 }
 
 async function checkBulkStatus(page,width,height) {

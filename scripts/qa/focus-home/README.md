@@ -24,6 +24,6 @@ Run `ONLY_URGENT=1` for the urgent card at 386, 871, and 1200 px: preview limits
 
 Objective Files browsing is checked at 386 and 871 px: a tap opens the objective’s actual folder, Alt–Shift–click takes the sidebar route only, and subfolders, Back/Forward/Up, filtering, and opening a non-Markdown attachment work.
 
-Run `ONLY_BULK_DUE=1` for mixed selection from Urgent, Apply, Undo, and switching between Bulk When and Bulk Due at 320, 386, and 871 px.
+Run `ONLY_BULK_DUE=1` for mixed selection from Urgent, Apply, Clear date, Undo, and switching between Bulk When and Bulk Due at 320, 386, and 871 px.
 
 Run `ONLY_BULK_STATUS=1` for mixed selection from Urgent, completing two items, Undo, and switching modes at 320, 386, and 871 px.
