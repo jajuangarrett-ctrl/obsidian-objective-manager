@@ -2877,6 +2877,8 @@ body:has(> .menu:not([hidden]):not(.is-hidden)) .fjg-live-workspace-switch { vis
 .fjg-focus-action-title .fjg-focus-action-due { white-space: normal !important; }
 
 /* Home bulk scheduling is opt-in and never shares controls with completion. */
+.fjg-focus-toolbar { flex-wrap:wrap; }
+.fjg-focus-toolbar-end { margin-inline-start:auto; }
 .fjg-focus-toolbar .fjg-focus-bulk-when-toggle { width:44px; height:44px; padding:0; }
 .fjg-focus-toolbar .fjg-focus-bulk-when-toggle:is([aria-expanded="true"],:hover,:focus-visible) { background:var(--focus-tint); }
 .fjg-focus-bulk-when { flex:none; display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; padding:4px 12px; border-block:1px solid var(--focus-rule); background:var(--focus-paper); }
@@ -2950,6 +2952,7 @@ body.is-mobile .fjg-live-answer-modes button { min-height: 44px; touch-action: m
   line-height: 1.25; border: none; border-radius: 8px; box-shadow: none; background: transparent;
   white-space: normal; overflow-wrap: anywhere;
 }
+.fjg-focus-urgent-bulk-row { display:grid; grid-template-columns:44px minmax(0,1fr); align-items:start; }
 .fjg-focus-urgent-row:hover { background: var(--focus-tint) !important; }
 .fjg-focus-urgent-row-title { font-weight: 600; white-space: normal; }
 .fjg-focus-home button.fjg-focus-urgent-more {

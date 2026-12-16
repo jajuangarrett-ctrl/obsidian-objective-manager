@@ -89,7 +89,21 @@ let saveGate;
 const holdSave=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});saveGate={promise,resolve,reject};};
 const gate=async()=>{if(saveGate){const pending=saveGate; await pending.promise;}};
 const finishSave=fail=>{const pending=saveGate; saveGate=undefined;if(fail)pending.reject(new Error("Fixture save failed"));else pending.resolve();};
+function changeFixtureDates(field,changes) {
+ const result={changed:[],unchanged:[],skipped:[]};
+ for (const change of changes) {
+   const task=get(change.taskId), target=change.actionId?task.record.subtasks.find(a=>a.id===change.actionId):task.record;
+   if(!target || (target[field]||"")!==change.prior) {result.skipped.push({target:change,reason:"Stale"});continue;}
+   if(change.prior===change.day){result.unchanged.push(change);continue;}
+   target[field]=change.day;
+   result.changed.push(change);
+   window.fixtureEvents.push({action:"bulk-date",field,actionId:change.actionId,day:change.day,scheduled:target.scheduled_for,status:target.status});
+ }
+ return result;
+}
 const service={
+ bulkChangeDueDates:async changes=>changeFixtureDates("due",changes),
+ bulkChangePlanningDays:async changes=>changeFixtureDates("scheduled_for",changes),
  list:()=>tasks,getById:get,startHereFile:()=>null,catalog:()=>[],objectiveFiles:id=>get(id).relatedFiles,subtaskFiles:()=>[],projectNames:()=>[],peopleNames:()=>[],refresh:async()=>{},
  async createTask(p) {const t=make(p.title,p.status,{scheduled_for:p.scheduledFor,subtasks:p.initialActions.map((title,i)=>({id:"a"+i,title,status:"do-soon"})),tags:p.tags},p.destination);tasks.unshift(t);window.fixtureEvents.push({action:"capture",p});return t;},
  async changePlanningDay(id,day,path,prior){

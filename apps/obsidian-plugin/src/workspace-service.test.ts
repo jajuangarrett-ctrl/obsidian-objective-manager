@@ -2653,3 +2653,56 @@ it("bulk When rejects stale and closed targets, leaves sibling edits intact, and
   expect(service.getById(open.record.task_id).record.scheduled_for).toBeUndefined();
   expect(service.getById(open.record.task_id).record.subtasks[1].scheduled_for).toBeUndefined();
 });
+
+it("bulk Due saves objectives and actions without changing their When dates, and undo only restores matching deadlines", async () => {
+  const {service,vault}=createService(true);
+  await service.initialize();
+  const first=await service.createTask({title:"Objective one",due:"2026-12-15",scheduledFor:"2026-12-21",initialActions:["Selected","Unselected"]});
+  const second=await service.createTask({title:"Objective two",scheduledFor:"2026-12-22"});
+  const id=first.record.task_id, other=second.record.task_id;
+  await service.updateSubtask(id,first.record.subtasks[0].id,{due:"2026-12-16"});
+  const {whenTarget,invertWhenChanges}=await import("./bulk-when");
+  const before=service.getById(id);
+  await service.bulkChangePlanningDays([{...whenTarget(before,before.record.subtasks[0]),day:"2026-12-23"}]);
+  const live=service.getById(id);
+  const source=await vault.read(live.taskFile as never);
+  await vault.modify(live.taskFile as never,source.replace("---\n","---\ncustom_date: untouched # preserve\n"));
+  const targets=[whenTarget(live,undefined,"due"),whenTarget(live,live.record.subtasks[0],"due"),whenTarget(second,undefined,"due")];
+  await expect(service.bulkChangeDueDates(targets.map(t=>({...t,day:"2027-02-29"})))).rejects.toThrow(/valid/);
+  const process=vi.spyOn(vault,"process");
+  const result=await service.bulkChangeDueDates(targets.map(t=>({...t,day:"2026-12-29"})));
+  expect(result.changed).toHaveLength(3);
+  expect(result.skipped).toEqual([]);
+  expect(process.mock.calls.filter(([f])=>f.path===live.taskFile.path)).toHaveLength(1);
+  expect(service.getById(id).record).toMatchObject({due:"2026-12-29",scheduled_for:"2026-12-21",status:"inbox"});
+  expect(service.getById(id).record.subtasks[0]).toMatchObject({due:"2026-12-29",scheduled_for:"2026-12-23"});
+  expect(service.getById(id).record.subtasks[1].due).toBe("");
+  expect(service.getById(other).record).toMatchObject({due:"2026-12-29",scheduled_for:"2026-12-22"});
+  expect(await vault.read(live.taskFile as never)).toContain("custom_date: untouched # preserve");
+  await service.changeDueDate(other,"2026-12-30");
+  const undo=await service.bulkChangeDueDates(invertWhenChanges(result.changed));
+  expect(undo.changed).toHaveLength(2);
+  expect(undo.skipped).toHaveLength(1);
+  expect(service.getById(id).record.due).toBe("2026-12-15");
+  expect(service.getById(id).record.subtasks[0].due).toBe("2026-12-16");
+  expect(service.getById(other).record.due).toBe("2026-12-30");
+});
+
+it("bulk Due leaves closed and out-of-date targets alone and restores an initially blank due date", async () => {
+  const {service}=createService(true);
+  await service.initialize();
+  const open=await service.createTask({title:"Open with no deadline"});
+  const closed=await service.createTask({title:"Closed",status:"completed"});
+  const {whenTarget,invertWhenChanges}=await import("./bulk-when");
+  const day="2026-12-30";
+  const target=whenTarget(open,undefined,"due");
+  const result=await service.bulkChangeDueDates([
+    {...target,day}, {...whenTarget(closed,undefined,"due"),day},
+  ]);
+  expect(result.changed).toHaveLength(1);
+  expect(result.skipped).toHaveLength(1);
+  expect((await service.bulkChangeDueDates([{...target,day}])).skipped).toHaveLength(1);
+  const undo=await service.bulkChangeDueDates(invertWhenChanges(result.changed));
+  expect(undo.changed).toHaveLength(1);
+  expect(service.getById(open.record.task_id).record.due).toBe("");
+});

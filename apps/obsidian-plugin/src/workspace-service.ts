@@ -1,6 +1,6 @@
 import { isObjectiveFileName, namedStem, objectiveFileName, taskArtifactPathParts, updateNamesForTask } from "./objective-file-names";
 import type { ObjectiveSelection } from "./objective-selection";
-import { patchBulkWhen, type WhenChange, type WhenResult } from "./bulk-when";
+import { patchBulkDate, type BulkDateField, type WhenChange, type WhenResult } from "./bulk-when";
 import { isReviewArtifact, retargetSavedReview, type ReviewTarget } from "./objective-file-review";
 import { VaultObjectiveReviewWorkspace } from "./objective-file-review-vault";
 import { movedPath, rewriteMovedLinks } from "./move-links";
@@ -2341,7 +2341,15 @@ ${clean}`].filter(Boolean).join("\n\n")
   }
 
   /** Group selected records by objective note, and refresh once for the whole batch. */
-  async bulkChangePlanningDays(changes: readonly WhenChange[]): Promise<WhenResult> {
+  bulkChangePlanningDays(changes: readonly WhenChange[]): Promise<WhenResult> {
+    return this.bulkChangeDates("scheduled_for", changes);
+  }
+
+  bulkChangeDueDates(changes: readonly WhenChange[]): Promise<WhenResult> {
+    return this.bulkChangeDates("due", changes);
+  }
+
+  private async bulkChangeDates(field: BulkDateField, changes: readonly WhenChange[]): Promise<WhenResult> {
     const groups = new Map<string, WhenChange[]>();
     for (const change of changes) {
       validatePlanningDay(change.day);
@@ -2363,7 +2371,7 @@ ${clean}`].filter(Boolean).join("\n\n")
           if (current.taskFile !== file || current.archived || group.some(change => change.path !== file.path)) {
             throw new Error("The objective moved or is no longer open.");
           }
-          return patchBulkWhen(source, id, group, now);
+          return patchBulkDate(source, id, group, now, field);
         });
         for (const change of group) {
           if (change.day === change.prior) result.unchanged.push(change);

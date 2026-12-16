@@ -1,3 +1,7 @@
+## 0.30.68 — Bulk Due on Home
+
+- Select multiple open objectives and actions from Home, including Urgent, and apply one deadline with **Bulk Due**. When dates and completion status stay unchanged. Undo restores the prior deadlines without overwriting later edits. **Bulk When** is still a separate control.
+
 ## 0.30.67 — Browse objective files from the dashboard
 
 - Click **Show in file** to browse the objective’s Files folder in Obsidian, including PDFs, images, and subfolders. The window has Back, Forward, Up, and a current-folder filter. Browsing does not create folders.
