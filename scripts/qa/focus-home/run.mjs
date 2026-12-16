@@ -968,7 +968,16 @@ async function checkUrgent(page,width,height,out) {
   assert.match(await header.innerText(),/3 past due/);
   assert.equal(await rows.count(),3);
   assert.equal(await card.getByRole("region",{name:"Past due",exact:true}).getByRole("button").count(),1);
-  assert.match(await card.getByRole("button",{name:"Open urgent objective Urgent waiting with a future follow-up"}).innerText(),/Follow up/);
+  const follow=card.getByRole("button",{name:"Open urgent objective Urgent waiting with a future follow-up"});
+  const followLabel=follow.getByText(/^Follow up /);
+  const dueLabel=follow.getByText(/^Due /);
+  const color=label=>label.evaluate(e=>getComputedStyle(e).color);
+  assert.equal(await color(followLabel),"rgb(36, 101, 207)","When is blue in the light theme");
+  assert.equal(await color(dueLabel),"rgb(169, 50, 57)","overdue retains its red");
+  await page.evaluate(()=>document.body.classList.replace("theme-light","theme-dark"));
+  assert.equal(await color(followLabel),"rgb(141, 187, 255)","When uses the dark theme's brighter blue");
+  assert.equal(await color(dueLabel),"rgb(255, 174, 174)","dark overdue retains its existing color");
+  await page.evaluate(()=>document.body.classList.replace("theme-dark","theme-light"));
   assert.ok(await rows.evaluateAll(list=>list.every(e=>e.getBoundingClientRect().height>=44)));
   assert.ok(await card.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
   if(out)await page.screenshot({path:resolve(out,"urgent-"+width+".png")});

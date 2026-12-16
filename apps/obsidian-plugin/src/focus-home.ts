@@ -436,7 +436,7 @@ export class FocusHome {
       if(actionDay)title.createEl("small",{text:`${scheduled && actionDay < today ? "Past due" : "Due"} ${focusDayLabel(actionDay)}`,cls:"fjg-focus-action-due"});
       if (action.status !== "do-soon" && !action.completed) title.createEl("small",{text:statusLabel(action.status),cls:"fjg-focus-action-due"});
       const plan=planningDay(action.scheduled_for);
-      if(plan) title.createEl("small",{text:`${followUp ? "Follow up" : "Planned"} ${focusDayLabel(plan)}`,cls:"fjg-focus-action-due"});
+      if(plan) title.createEl("small",{text:`${followUp ? "Follow up" : "Planned"} ${focusDayLabel(plan)}`,cls:"fjg-focus-action-due fjg-focus-planning-date"});
       if(followUp) {
         const latest = parseTaskUpdatePreviews(action.history || "")[0];
         const preview = latest && description(latest.text).slice(0,140);
@@ -589,7 +589,7 @@ export class FocusHome {
             meta.createSpan({ text: statusLabel(status) });
             meta.createSpan({ text: due === today ? "Due today" : `Due ${focusDayLabel(due)}`, cls: due < today ? "fjg-focus-overdue" : undefined });
             const plan = planningDay(action ? action.scheduled_for : record.scheduled_for);
-            if (plan > today) meta.createSpan({ text: `Follow up ${focusDayLabel(plan)}` });
+            if (plan > today) meta.createSpan({ text: `Follow up ${focusDayLabel(plan)}`, cls: "fjg-focus-planning-date" });
           }
         };
         renderRows("Due today", dueToday, size - pastSlots);
@@ -721,7 +721,7 @@ export class FocusHome {
           const due=planningDay(r.due), past=!!due && due<today && !done;
           if(r.scheduled_for || r.due){
             const sub=name.createEl("small",{cls:"fjg-focus-meta"});
-            if(r.scheduled_for)sub.createSpan({text:`${followUp ? "Follow up" : "Planned"} ${r.scheduled_for}`});
+            if(r.scheduled_for)sub.createSpan({text:`${followUp ? "Follow up" : "Planned"} ${r.scheduled_for}`,cls:"fjg-focus-planning-date"});
             if(r.due)sub.createSpan({text:`${past?"Past due":"Due"} ${r.due}`,cls:past?"fjg-focus-overdue":undefined});
           }
           if(followUp) {
@@ -764,8 +764,12 @@ export class FocusHome {
       const key=(searchSession?"search-detail:":"detail:")+id;
       const scroll=detail.createDiv({cls:"fjg-focus-scroll",attr:{"data-focus-scroll":key}});
       scroll.createEl("h2",{text:r.title,attr:{tabindex:"-1","data-focus-key":"focus-objective-detail"}});
-      const meta=[statusLabel(r.status),r.scheduled_for&&`Planned ${r.scheduled_for}`,r.due&&`Due ${r.due}`].filter(Boolean);
-      scroll.createEl("p",{text:meta.join(" · "),cls:"fjg-focus-reading-meta"});
+      const meta=scroll.createEl("p",{text:statusLabel(r.status),cls:"fjg-focus-reading-meta"});
+      if(r.scheduled_for){
+        meta.append(" · ");
+        meta.createSpan({text:`Planned ${r.scheduled_for}`,cls:"fjg-focus-planning-date"});
+      }
+      if(r.due)meta.append(` · Due ${r.due}`);
       renderDetails(scroll.createDiv({cls:"fjg-focus-detail"}),focusedTask,0,true);
       scroll.scrollTop=this.positions.get(key)||0;
     }

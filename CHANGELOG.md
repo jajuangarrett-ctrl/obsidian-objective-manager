@@ -1,3 +1,7 @@
+## 0.30.71 — Blue When dates on Home
+
+- Show When dates in blue in Home’s Urgent card, lists, and objective detail. Due dates keep their existing colors.
+
 ## 0.30.70 — Clear bulk dates on Home
 
 - Use **Clear date** in Bulk When or Bulk Due to remove only that date from selected objectives and actions. Undo restores the previous dates when the selections still match.

@@ -2703,6 +2703,7 @@ body:has(> .menu:not([hidden]):not(.is-hidden)) .fjg-live-workspace-switch { vis
 .fjg-focus-home .fjg-focus-meta > span { white-space:normal !important; }
 .fjg-focus-home [data-tone="red"], .fjg-focus-home .is-past-due { --focus-tone: #b04448; }
 .theme-dark .fjg-focus-home [data-tone="red"], .theme-dark .fjg-focus-home .is-past-due { --focus-tone: #ffaeae; }
+.fjg-focus-home .fjg-focus-planning-date { color: var(--focus-accent); }
 .fjg-focus-home .fjg-focus-overdue { color: #a93239; }
 .theme-dark .fjg-focus-home .fjg-focus-overdue { color: #ffaeae; }
 .fjg-focus-home .fjg-focus-date.is-past-due h3 { color:var(--focus-tone); }
