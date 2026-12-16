@@ -2706,3 +2706,80 @@ it("bulk Due leaves closed and out-of-date targets alone and restores an initial
   expect(undo.changed).toHaveLength(1);
   expect(service.getById(open.record.task_id).record.due).toBe("");
 });
+
+it("bulk Status completes selected objectives and actions, logs objective history, and restores their prior states on undo", async () => {
+  const {service,vault}=createService(true);
+  await service.initialize();
+  const first=await service.createTask({title:"Bulk status objective",status:"do-first",due:"2027-01-10",scheduledFor:"2027-01-06",initialActions:["Selected","Unselected"]});
+  const second=await service.createTask({title:"Second objective",status:"waiting"});
+  const id=first.record.task_id, selected=first.record.subtasks[0].id;
+  await service.updateSubtask(id,selected,{status:"on-hold",due:"2027-01-12"});
+  const {whenTarget}=await import("./bulk-when");
+  const {invertStatusChanges}=await import("./bulk-status");
+  const live=service.getById(id);
+  const before=await vault.read(live.taskFile as never);
+  await vault.modify(live.taskFile as never,before.replace("---\n","---\ncustom_state: retained # comment\n"));
+  const targets=[whenTarget(live,undefined,"status"),whenTarget(live,live.record.subtasks[0],"status"),whenTarget(second,undefined,"status")];
+  const result=await service.bulkChangeStatuses(targets.map(target=>({...target,status:"completed"})));
+  expect(result.changed).toHaveLength(3);
+  expect(result.skipped).toHaveLength(0);
+  const done=service.getById(id);
+  expect(done.record).toMatchObject({status:"completed",completed_from_status:"do-first",due:"2027-01-10",scheduled_for:"2027-01-06"});
+  expect(done.record.completed_at).toBeTruthy();
+  expect(done.record.subtasks[0]).toMatchObject({status:"completed",completed:true,due:"2027-01-12"});
+  expect(done.record.subtasks[1]).toMatchObject({status:"do-soon",completed:false});
+  expect(done.updatesFile).toBeTruthy();
+  expect(await vault.read(done.updatesFile as never)).toContain("Changed by Bulk Status");
+  expect(await vault.read(done.taskFile as never)).toContain("custom_state: retained # comment");
+  await service.changeStatus(second.record.task_id,"ongoing");
+  const undo=await service.bulkChangeStatuses(invertStatusChanges(result.changed));
+  expect(undo.changed).toHaveLength(2);
+  expect(undo.skipped).toHaveLength(1);
+  const restored=service.getById(id).record;
+  expect(restored).toMatchObject({status:"do-first",completed_at:"",due:"2027-01-10",scheduled_for:"2027-01-06"});
+  expect(restored.completed_from_status).toBeUndefined();
+  expect(restored.subtasks[0]).toMatchObject({status:"on-hold",completed:false,due:"2027-01-12"});
+  expect(service.getById(second.record.task_id).record.status).toBe("ongoing");
+});
+
+it("bulk Status refuses archive or stale selections and can reopen a completed objective without losing its original completion metadata on undo", async () => {
+  const {service,vault}=createService(true);
+  await service.initialize();
+  const item=await service.createTask({title:"Done earlier",status:"waiting",initialActions:["Action"]});
+  const done=await service.changeStatus(item.record.task_id,"completed");
+  const completion=done.record.completed_at;
+  const {whenTarget}=await import("./bulk-when");
+  const {invertStatusChanges}=await import("./bulk-status");
+  const target=whenTarget(done,undefined,"status");
+  const original=await vault.read(done.taskFile as never);
+  await expect(service.bulkChangeStatuses([{...target,status:"archived"}])).rejects.toThrow(/cannot archive/);
+  expect((await service.bulkChangeStatuses([{...target,prior:"inbox",status:"waiting"}])).skipped).toHaveLength(1);
+  expect((await service.bulkChangeStatuses([{...whenTarget(done,done.record.subtasks[0],"status"),status:"waiting"}])).skipped).toHaveLength(1);
+  expect(await vault.read(done.taskFile as never)).toBe(original);
+  const result=await service.bulkChangeStatuses([{...target,status:"waiting"}]);
+  expect(result.changed).toHaveLength(1);
+  expect((await service.bulkChangeStatuses(invertStatusChanges(result.changed))).changed).toHaveLength(1);
+  expect(service.getById(item.record.task_id).record).toMatchObject({status:"completed",completed_at:completion,completed_from_status:"waiting"});
+});
+
+it("bulk Status rolls back its history entry if the objective changes during the write", async () => {
+  const {service,vault}=createService(true);
+  await service.initialize();
+  const item=await service.createTask({title:"Concurrent change"});
+  const {whenTarget}=await import("./bulk-when");
+  const id=item.record.task_id;
+  const live=await service.changeStatus(id,"do-first");
+  const original=await vault.read(live.taskFile as never), journal=await vault.read(live.updatesFile as never);
+  const real=vault.process.bind(vault);
+  const spy=vi.spyOn(vault,"process").mockImplementation(async (file,callback)=>{
+    if(file.path===live.taskFile.path && (await vault.read(file))===original)
+      await vault.modify(file,original+"\nConcurrent edit");
+    return real(file,callback);
+  });
+  const result=await service.bulkChangeStatuses([{...whenTarget(live,undefined,"status"),status:"waiting"}]);
+  spy.mockRestore();
+  expect(result.skipped).toHaveLength(1);
+  expect(result.changed).toHaveLength(0);
+  expect(await vault.read(live.taskFile as never)).toBe(original+"\nConcurrent edit");
+  expect(await vault.read(live.updatesFile as never)).toBe(journal);
+});

@@ -11,7 +11,7 @@ export const whenKey = (target: Pick<WhenTarget, "taskId" | "actionId">): string
 export const actionCanChangeWhen = (action: TaskSubtask) =>
   !action.completed && action.status !== "completed" && action.status !== "archived";
 
-export function whenTarget(task: IndexedTask, action?: TaskSubtask, field: BulkDateField = "scheduled_for"): WhenTarget {
+export function whenTarget(task: IndexedTask, action?: TaskSubtask, field: BulkDateField | "status" = "scheduled_for"): WhenTarget {
   return {
     taskId: task.record.task_id, path: task.taskFile.path, title: action ? action.title : task.record.title,
     ...(action ? {actionId: action.id} : {}), prior: (action ? action[field] : task.record[field]) || "",

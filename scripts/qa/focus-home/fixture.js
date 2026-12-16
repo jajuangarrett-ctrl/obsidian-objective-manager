@@ -102,6 +102,19 @@ function changeFixtureDates(field,changes) {
  return result;
 }
 const service={
+ async bulkChangeStatuses(changes){
+   const changed=[],unchanged=[],skipped=[];
+   for(const change of changes){
+     const t=get(change.taskId),target=change.actionId?t.record.subtasks.find(a=>a.id===change.actionId):t.record;
+     if(!target||target.status!==change.prior){skipped.push({target:change,reason:"Stale"});continue;}
+     if(target.status===change.status){unchanged.push(change);continue;}
+     target.status=change.status;
+     if(change.actionId)target.completed=target.status==="completed";
+     changed.push(change);
+     window.fixtureEvents.push({action:"bulk-status",actionId:change.actionId,status:target.status,due:target.due,when:target.scheduled_for});
+   }
+   return {changed,unchanged,skipped};
+ },
  bulkChangeDueDates:async changes=>changeFixtureDates("due",changes),
  bulkChangePlanningDays:async changes=>changeFixtureDates("scheduled_for",changes),
  list:()=>tasks,getById:get,startHereFile:()=>null,catalog:()=>[],objectiveFiles:id=>get(id).relatedFiles,subtaskFiles:()=>[],projectNames:()=>[],peopleNames:()=>[],refresh:async()=>{},

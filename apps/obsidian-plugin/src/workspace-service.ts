@@ -1,3 +1,4 @@
+import { isBulkStatus, patchBulkStatus, type SavedStatusChange, type StatusChange } from "./bulk-status";
 import { isObjectiveFileName, namedStem, objectiveFileName, taskArtifactPathParts, updateNamesForTask } from "./objective-file-names";
 import type { ObjectiveSelection } from "./objective-selection";
 import { patchBulkDate, type BulkDateField, type WhenChange, type WhenResult } from "./bulk-when";
@@ -2383,6 +2384,65 @@ ${clean}`].filter(Boolean).join("\n\n")
       }
     }
     if (result.changed.length) await this.refresh();
+    return result;
+  }
+
+  /** Apply one checked status transaction per note; append the normal objective history receipt. */
+  async bulkChangeStatuses(changes: readonly StatusChange[]) {
+    const groups=new Map<string,StatusChange[]>();
+    for(const change of changes){
+      if(!isBulkStatus(change.status))throw new Error("Choose a valid status. Bulk Status cannot archive.");
+      const group=groups.get(change.taskId) ?? [];
+      group.push(change);groups.set(change.taskId,group);
+    }
+    const result={changed:[] as SavedStatusChange[],unchanged:[] as StatusChange[],skipped:[] as Array<{target:StatusChange;reason:string}>};
+    const at=new Date();
+    for(const [id,group] of groups){
+      try{
+        const task=this.getById(id),file=task.taskFile;
+        const check=()=>{
+          if(this.getById(id).taskFile!==file || task.archived || group.some(target=>target.path!==file.path))
+            throw new Error("This objective moved or is read-only.");
+        };
+        check();
+        const source=await this.app.vault.read(file);
+        const prepared=patchBulkStatus(source,id,group,at);
+        const parent=prepared.saved.find(change=>!change.actionId);
+        let journal:{file:TFile;before:string;after:string}|undefined;
+        if(parent){
+          const updates=await this.ensureUpdatesFile(task);
+          const before=await this.app.vault.read(updates);
+          const after=appendUpdateMarkdown(before,{
+            actor:"Franklin",type:parent.status==="completed"?"completed":parent.prior==="completed"?"reopened":"status-change",
+            text:"Changed by Bulk Status. Files remain in place.",previousStatus:parent.prior,newStatus:parent.status,createdAt:at.toISOString(),
+          });
+          await this.app.vault.process(updates,current=>{
+            if(current!==before)throw new Error("The updates note changed. Reselect before trying again.");
+            return after;
+          });
+          journal={file:updates,before,after};
+        }
+        try{
+          if(prepared.saved.length)await this.app.vault.process(file,current=>{
+            check();
+            if(current!==source)throw new Error("The objective changed while saving its status.");
+            return prepared.content;
+          });
+        }catch(error){
+          if(journal){
+            const {file,before,after}=journal;
+            await this.app.vault.process(file,current=>current===after?before:current);
+          }
+          throw error;
+        }
+        result.changed.push(...prepared.saved);
+        result.unchanged.push(...group.filter(change=>change.status===change.prior));
+      }catch(error){
+        const reason=error instanceof Error?error.message:String(error);
+        for(const target of group)result.skipped.push({target,reason});
+      }
+    }
+    if(result.changed.length)await this.refresh();
     return result;
   }
 

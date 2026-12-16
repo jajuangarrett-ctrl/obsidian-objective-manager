@@ -1,3 +1,4 @@
+import { invertStatusChanges, isBulkStatus } from "./bulk-status";
 import { renderRelatedCaptures } from "./related-captures";
 import { renderChecklistOrderButton } from "./action-checklist-order";
 import { hiddenChecklistMessage, actionProgressLabel, renderActionProgress, renderChecklistVisibilityToggles, visibleChecklistActions } from "./action-checklist-visibility";
@@ -14,6 +15,7 @@ import { OBJECTIVE_STATUS_CHOICES } from "./dashboard-model";
 import { actionCanChangeWhen, invertWhenChanges, WhenSelection, whenTarget, type BulkDateField } from "./bulk-when";
 import { canScheduleFocusObjective, canUseFocusObjective, FOCUS_LISTS, FOLLOW_UP_GROUP, focusDeadlines, focusDayLabel, focusGroups, searchFocusObjectives, type FocusList, type FocusAction, type FocusDeadline } from "./focus-home-model";
 
+type BulkField = BulkDateField | "status";
 type Pane = 0 | 1;
 interface ObjectiveDetailSections {
   controls(parent: HTMLElement, task: IndexedTask, guard: () => void, reopen: () => void): void;
@@ -49,7 +51,8 @@ export class FocusHome {
   private promiseError = "";
   private scheduleId = "";
   private postpone = "";
-  private bulkField?: BulkDateField;
+  private bulkField?: BulkField;
+  private bulkStatus = "";
   private readonly whenSelection = new WhenSelection();
   private bulkDay = "";
   private detailId = "";
@@ -157,16 +160,18 @@ export class FocusHome {
     };
     const jump=(key:string)=>{this.restoreKey=key;this.redraw();};
     const bulkField=this.bulkField;
-    const bulkLabel=bulkField==="due"?"Due":"When";
-    const bulkKey=(field:BulkDateField)=>field==="due"?"focus-bulk-due":"focus-bulk-when";
+    const bulkLabel=bulkField==="status"?"Status":bulkField==="due"?"Due":"When";
+    const bulkKey=(field:BulkField)=>field==="status"?"focus-bulk-status":field==="due"?"focus-bulk-due":"focus-bulk-when";
     const closeBulk=()=>{
-      this.bulkField=undefined;this.whenSelection.clear();this.bulkDay="";
+      this.bulkField=undefined;this.whenSelection.clear();this.bulkDay="";this.bulkStatus="";
       if(bulkField)jump(bulkKey(bulkField));
     };
     const selectionButton=(row:HTMLElement,task:IndexedTask,action?:FocusAction["action"])=>{
       if(!bulkField)return;
       const target=whenTarget(task,action,bulkField);
-      const enabled=canScheduleFocusObjective(task)&&(!action||actionCanChangeWhen(action));
+      const enabled=bulkField==="status"
+        ? canUseFocusObjective(task)&&(!action||(task.record.status!=="completed"&&action.status!=="archived"))
+        : canScheduleFocusObjective(task)&&(!action||actionCanChangeWhen(action));
       const checked=this.whenSelection.has(target);
       const region=row.closest(".fjg-focus-pane")?.getAttribute("aria-label") ?? "details";
       const key=JSON.stringify([bulkField,row.dataset.bulkRegion ?? region,target.taskId,target.actionId || null]);
@@ -220,16 +225,16 @@ export class FocusHome {
     }, { cls: "fjg-focus-search-button", label: "Search objectives", icon: "search", key: "focus-search-button" });
     searchButton.title = "Search objectives";
     searchButton.setAttribute("aria-expanded", String(!!searchSession));
-    for(const [field,label,icon] of [["scheduled_for","Bulk When","calendar-range"],["due","Bulk Due","calendar-clock"]] as const){
+    for(const [field,label,icon] of [["scheduled_for","Bulk When","calendar-range"],["due","Bulk Due","calendar-clock"],["status","Bulk Status","list-checks"]] as const){
       const key=bulkKey(field);
       const toggle=button(trailing,"",()=>{
         if(this.busy)return;
         if(bulkField===field){closeBulk();return;}
-        this.bulkField=field;this.whenSelection.clear();this.bulkDay="";
+        this.bulkField=field;this.whenSelection.clear();this.bulkDay="";this.bulkStatus="";
         this.scheduleId="";this.promiseError="";this.picker=null;
         jump(key);
       },{cls:"fjg-focus-bulk-when-toggle",label,icon,key});
-      toggle.title=field==="due"?"Bulk Due: change deadlines for selected items":"Bulk When: reschedule selected items";
+      toggle.title=field==="status"?"Bulk Status: change selected items’ status":field==="due"?"Bulk Due: change deadlines for selected items":"Bulk When: reschedule selected items";
       toggle.setAttribute("aria-expanded",String(bulkField===field));
     }
     const add=button(trailing,"",()=>capture("",this.layout==="split"?this.activePane:0),{cls:"fjg-focus-plus",label:"Quick Entry",icon:"plus",key:"focus-add-0"});
@@ -247,7 +252,38 @@ export class FocusHome {
       {cls:"fjg-focus-sections-toggle",icon:"panel-top"});
     sectionsButton.setAttribute("aria-controls",sections.controls);
     updateSectionsButton();
-    if(bulkField && !this.draft) {
+    if(bulkField==="status" && !this.draft){
+      const chosen=this.whenSelection.snapshot(),service=this.plugin.workspaceService;
+      const panel=shell.createDiv({cls:"fjg-focus-bulk-when",attr:{role:"region","aria-label":"Bulk Status"}});
+      panel.createEl("strong",{text:`Bulk Status · ${chosen.length} selected`,attr:{"aria-live":"polite"}});
+      const controls=panel.createDiv({cls:"fjg-focus-bulk-when-controls"});
+      const select=controls.createEl("select",{attr:{"aria-label":"New status","data-focus-key":"focus-bulk-status-value"}});
+      select.createEl("option",{text:"Choose status",value:""});
+      for(const value of OBJECTIVE_STATUS_CHOICES)select.createEl("option",{text:statusLabel(value),value});
+      select.value=this.bulkStatus;
+      const apply=button(controls,"Apply",()=>run(async()=>{
+        const status=this.bulkStatus;
+        if(!isBulkStatus(status)||!chosen.length)return;
+        const {changed,unchanged,skipped}=await service.bulkChangeStatuses(chosen.map(item=>({...item,status})));
+        this.bulkField=undefined;this.whenSelection.clear();this.bulkStatus="";
+        const summary=[
+          changed.length?`Updated status for ${changed.length} ${changed.length===1?"item":"items"}`:"",
+          unchanged.length?`${unchanged.length} already ${statusLabel(status)}`:"",
+          skipped.length?`${skipped.length} skipped because they changed or couldn’t be saved`:"",
+        ].filter(Boolean).join(" · ");
+        if(changed.length)this.undo={text:summary,apply:async()=>{
+          const restored=await service.bulkChangeStatuses(invertStatusChanges(changed));
+          new Notice(`Restored status for ${restored.changed.length} ${restored.changed.length===1?"item":"items"}`+
+            (restored.skipped.length?`; ${restored.skipped.length} no longer matched and were left unchanged.`:"."));
+        }};
+        if(skipped.length||!changed.length)new Notice(summary||"No statuses changed.");
+        this.restoreKey=bulkKey(bulkField);this.plugin.refreshDashboard();
+      },apply),{cls:"mod-cta"});
+      const sync=()=>{this.bulkStatus=select.value;apply.disabled=!isBulkStatus(this.bulkStatus)||!chosen.length;};
+      select.addEventListener("change",sync);sync();
+      button(controls,"Cancel",()=>{if(!this.busy)closeBulk();});
+      if(!chosen.length)panel.createEl("p",{text:"Select objectives or actions. When and Due dates stay the same."});
+    }else if(bulkField && !this.draft) {
       const service=this.plugin.workspaceService;
       const save=bulkField==="due"?service.bulkChangeDueDates.bind(service):service.bulkChangePlanningDays.bind(service);
       const chosen=this.whenSelection.snapshot();
@@ -260,7 +296,7 @@ export class FocusHome {
         const day=validatePlanningDay(this.bulkDay);
         if(!day || !chosen.length)return;
         const results=await save(chosen.map(item=>({...item,day})));
-        this.bulkField=undefined;this.whenSelection.clear();this.bulkDay="";
+        this.bulkField=undefined;this.whenSelection.clear();this.bulkDay="";this.bulkStatus="";
         const {changed,unchanged,skipped}=results;
         const summary=[
           changed.length?`Updated ${bulkLabel} for ${changed.length} ${changed.length===1?"item":"items"}`:"",

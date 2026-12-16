@@ -54,6 +54,10 @@ try {
   if (process.env.INSPECT === "1") {
     console.log(await page.locator(".view-content").ariaSnapshot());
     console.log(await page.locator(".view-content").evaluate(e => e.innerHTML.slice(0, 12000)));
+  } else if (process.env.ONLY_BULK_STATUS === "1") {
+    await checkBulkStatus(page,320,650);
+    await checkBulkStatus(page,386,678);
+    await checkBulkStatus(page,871,520);
   } else if (process.env.ONLY_BULK_DUE === "1") {
     await checkBulkDue(page,320,650);
     await checkBulkDue(page,386,678);
@@ -1030,4 +1034,39 @@ async function checkBulkDue(page,width,height) {
   assert.equal(await panel.isVisible(),false);
   assert.ok(await card.getByRole("button",{name:"Open urgent objective Confirm advisor coverage"}).isVisible());
   console.log(`Bulk Due select/apply/undo and mode switch passed at ${width}px`);
+}
+
+async function checkBulkStatus(page,width,height) {
+  await page.setViewportSize({width,height});
+  await page.clock.setFixedTime(new Date(2026,11,15,12));
+  await page.goto(url+"?urgent=1");
+  const toolbar=page.locator(".fjg-focus-toolbar");
+  const status=toolbar.getByRole("button",{name:"Bulk Status",exact:true});
+  await status.waitFor();
+  assert.ok(await toolbar.evaluate(e=>e.scrollWidth<=e.clientWidth+1),"Home toolbar stays in bounds");
+  assert.ok((await status.boundingBox()).width>=44,"Bulk Status keeps its tap target");
+  await status.click();
+  const panel=page.getByRole("region",{name:"Bulk Status",exact:true});
+  const card=page.locator(".fjg-focus-urgent");
+  await card.getByRole("button",{name:"Select objective Confirm advisor coverage for bulk Status",exact:true}).click();
+  await card.getByRole("button",{name:"Select action Urgent delegated action for bulk Status",exact:true}).click();
+  assert.match(await panel.innerText(),/2 selected/);
+  assert.ok(await panel.getByRole("button",{name:"Apply"}).isDisabled());
+  assert.equal(await panel.locator('option[value="archived"]').count(),0);
+  await panel.getByLabel("New status").selectOption("completed");
+  await panel.getByRole("button",{name:"Apply"}).click();
+  await page.getByText("Updated status for 2 items",{exact:true}).waitFor();
+  assert.match(await card.locator("summary").innerText(),/0 due today/);
+  const saved=await page.evaluate(()=>window.fixtureEvents.filter(e=>e.action==="bulk-status"));
+  assert.equal(saved.length,2);
+  assert.ok(saved.every(e=>e.status==="completed"&&e.due==="2026-12-15"));
+  assert.equal(saved.find(e=>e.actionId==="same").when,"2026-12-16");
+  await page.getByRole("button",{name:"Undo",exact:true}).click();
+  await page.waitForFunction(()=>window.fixtureEvents.filter(e=>e.action==="bulk-status").length===4);
+  assert.match(await card.locator("summary").innerText(),/2 due today/);
+  await status.click();
+  await card.getByRole("button",{name:"Select objective Confirm advisor coverage for bulk Status",exact:true}).click();
+  await toolbar.getByRole("button",{name:"Bulk Due",exact:true}).click();
+  assert.match(await page.getByRole("region",{name:"Bulk Due",exact:true}).innerText(),/0 selected/);
+  console.log(`Bulk Status apply/complete/undo and mode isolation passed at ${width}px`);
 }

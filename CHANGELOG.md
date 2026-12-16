@@ -1,3 +1,7 @@
+## 0.30.69 — Bulk Status on Home
+
+- Select objectives and actions, then use **Bulk Status** to set one status for the batch. The change keeps When and Due dates, files, and unselected actions as they are. Undo restores prior statuses without overwriting later status edits. The bulk menu does not archive or delete items.
+
 ## 0.30.68 — Bulk Due on Home
 
 - Select multiple open objectives and actions from Home, including Urgent, and apply one deadline with **Bulk Due**. When dates and completion status stay unchanged. Undo restores the prior deadlines without overwriting later edits. **Bulk When** is still a separate control.
