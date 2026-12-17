@@ -1,8 +1,15 @@
 import { App, Modal, Notice, setIcon, TFile, TFolder } from "obsidian";
 
-/** A read-only browser scoped to the objective's own attachment folder. */
+/** Only ascend into the workspace when it is the immediate, objective-owned parent. */
+export function objectiveFilesBoundary(filesPath: string, workspacePath: string): string {
+  return workspacePath && filesPath.lastIndexOf("/") > 0
+    && filesPath.slice(0, filesPath.lastIndexOf("/")) === workspacePath ? workspacePath : filesPath;
+}
+
+/** A read-only browser scoped to the objective's own files or its dedicated workspace. */
 export class ObjectiveFilesBrowser extends Modal {
   private currentPath: string;
+  private readonly boundaryPath: string;
   private readonly backPaths: string[] = [];
   private readonly forwardPaths: string[] = [];
   private controls!: HTMLElement;
@@ -10,9 +17,10 @@ export class ObjectiveFilesBrowser extends Modal {
   private input!: HTMLInputElement;
   private list!: HTMLElement;
 
-  constructor(app: App, private readonly objectiveTitle: string, private readonly rootPath: string) {
+  constructor(app: App, private readonly objectiveTitle: string, private readonly filesPath: string, workspacePath: string) {
     super(app);
-    this.currentPath = rootPath;
+    this.currentPath = filesPath;
+    this.boundaryPath = objectiveFilesBoundary(filesPath, workspacePath);
   }
 
   onOpen(): void {
@@ -40,8 +48,17 @@ export class ObjectiveFilesBrowser extends Modal {
     return entry instanceof TFolder ? entry : null;
   }
 
+  private includes(path: string): boolean {
+    return path === this.boundaryPath || path.startsWith(this.boundaryPath + "/");
+  }
+
+  private get isWorkspaceView(): boolean {
+    return this.boundaryPath !== this.filesPath && this.currentPath === this.boundaryPath;
+  }
+
   private navigate(path: string): void {
-    if (path === this.currentPath || !(path === this.rootPath || path.startsWith(this.rootPath + "/"))) return;
+    if (path === this.currentPath || !this.includes(path)) return;
+    if (!(this.app.vault.getAbstractFileByPath(path) instanceof TFolder)) return;
     this.backPaths.push(this.currentPath);
     this.forwardPaths.length = 0;
     this.show(path);
@@ -73,10 +90,19 @@ export class ObjectiveFilesBrowser extends Modal {
     button("Back", "arrow-left", !this.backPaths.length, () => this.history(this.backPaths, this.forwardPaths));
     button("Forward", "arrow-right", !this.forwardPaths.length, () => this.history(this.forwardPaths, this.backPaths));
     const parent = this.currentPath.slice(0, this.currentPath.lastIndexOf("/"));
-    button("Up", "arrow-up", this.currentPath === this.rootPath, () => this.navigate(parent));
+    button("Up", "arrow-up", this.currentPath === this.boundaryPath, () => this.navigate(parent));
     button("Close", "x", false, () => this.close());
-    const relative = this.currentPath.slice(this.rootPath.length);
-    this.pathLabel.setText((this.rootPath.split("/").pop() || "Files") + relative);
+    // Keep the opening label short; when at the workspace root, signal the broader view.
+    const anchor = this.isWorkspaceView ? this.boundaryPath : this.filesPath;
+    const relative = this.currentPath.startsWith(anchor + "/") ? this.currentPath.slice(anchor.length) : "";
+    this.pathLabel.setText(
+      this.isWorkspaceView ? "Objective folder · includes subfolder files"
+        : this.currentPath === anchor || relative ? (anchor.split("/").pop() || "Files") + relative
+          : this.currentPath.slice(this.boundaryPath.length + 1)
+    );
+    const filterLabel = this.isWorkspaceView ? "Filter files and subfolders" : "Filter this folder";
+    this.input.placeholder = filterLabel;
+    this.input.setAttribute("aria-label", filterLabel);
     this.pathLabel.title = this.currentPath;
     this.renderRows();
   }
@@ -85,25 +111,43 @@ export class ObjectiveFilesBrowser extends Modal {
     this.list.empty();
     const folder = this.folder();
     const filter = this.input.value.trim().toLocaleLowerCase();
-    const entries = (folder?.children ?? [])
-      .filter((entry): entry is TFolder | TFile => entry instanceof TFolder || entry instanceof TFile)
-      .filter(entry => entry.name.toLocaleLowerCase().includes(filter))
+    const directEntries = (folder?.children ?? [])
+      .filter((entry): entry is TFolder | TFile => entry instanceof TFolder || entry instanceof TFile);
+    const entries = [...directEntries];
+    if (this.isWorkspaceView) {
+      const pending = directEntries.filter((entry): entry is TFolder => entry instanceof TFolder);
+      while (pending.length) {
+        for (const child of pending.pop()!.children) {
+          if (child instanceof TFolder) pending.push(child);
+          else if (child instanceof TFile) entries.push(child);
+        }
+      }
+    }
+    const relativeToCurrent = (path: string): string => path.slice(this.currentPath.length + 1);
+    const visible = entries
+      .filter(entry => relativeToCurrent(entry.path).toLocaleLowerCase().includes(filter))
       .sort((a, b) => Number(b instanceof TFolder) - Number(a instanceof TFolder)
-        || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
-    if (!entries.length) {
+        || Number(b.parent === folder) - Number(a.parent === folder)
+        || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" })
+        || a.path.localeCompare(b.path));
+    if (!visible.length) {
       this.list.createEl("p", { cls: "fjg-task-folder-eyebrow", text:
-        folder?.children.length && filter ? "No matches in this folder."
-          : this.currentPath === this.rootPath ? "No files have been added to this objective yet." : "This folder is empty." });
+        entries.length && filter ? "No matching files or folders."
+          : this.currentPath === this.filesPath ? "No files have been added to this objective yet." : "This folder is empty." });
       return;
     }
-    for (const entry of entries) {
+    for (const entry of visible) {
       const isFolder = entry instanceof TFolder;
+      const relativePath = relativeToCurrent(entry.path);
+      const folderLabel = relativePath.slice(0, relativePath.lastIndexOf("/"));
       const row = this.list.createEl("button", {
         cls: "fjg-task-folder-entry",
-        attr: { type: "button", "aria-label": `Open ${isFolder ? "folder" : "file"} ${entry.name}`, title: entry.name }
+        attr: { type: "button", "aria-label": `Open ${isFolder ? "folder" : "file"} ${relativePath}`, title: relativePath }
       });
       setIcon(row.createSpan({ cls: "fjg-task-folder-entry-icon" }), isFolder ? "folder" : "file");
-      row.createSpan({ text: entry.name, cls: "fjg-task-folder-entry-name" });
+      const label = row.createSpan({ cls: "fjg-objective-files-row-label" });
+      label.createSpan({ text: entry.name, cls: "fjg-task-folder-entry-name" });
+      if (folderLabel) label.createSpan({ text: folderLabel, cls: "fjg-objective-files-relative-folder" });
       setIcon(row.createSpan({ cls: "fjg-task-folder-entry-chevron" }), isFolder ? "chevron-right" : "arrow-up-right");
       row.addEventListener("click", () => {
         if (entry instanceof TFolder) this.navigate(entry.path);
@@ -114,7 +158,7 @@ export class ObjectiveFilesBrowser extends Modal {
 
   private async openFile(file: TFile): Promise<void> {
     try {
-      if (this.app.vault.getAbstractFileByPath(file.path) !== file || !file.path.startsWith(this.rootPath + "/")) {
+      if (this.app.vault.getAbstractFileByPath(file.path) !== file || !this.includes(file.path)) {
         new Notice("That file is no longer in this objective’s folder.");
         this.renderRows();
         return;

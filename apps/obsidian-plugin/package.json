@@ -1,6 +1,6 @@
 {
   "name": "@fjg/obsidian-task-manager-plugin",
-  "version": "0.30.73",
+  "version": "0.30.74",
   "private": true,
   "description": "Native Obsidian task workspace manager.",
   "main": "main.js",

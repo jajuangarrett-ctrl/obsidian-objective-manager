@@ -996,7 +996,9 @@ export default class FjgTaskManagerPlugin extends Plugin {
   browseTaskFiles(taskId: string): void {
     const task = this.workspaceService.getById(taskId);
     const { folderPath } = this.workspaceService.copyFolderForTask(taskId);
-    new ObjectiveFilesBrowser(this.app, task.record.title, folderPath).open();
+    // Split layouts can use a shared Files collection; never browse the shared workspace.
+    const dedicatedWorkspace = task.relocatedBundle || task.legacyWorkspace ? task.folderPath : "";
+    new ObjectiveFilesBrowser(this.app, task.record.title, folderPath, dedicatedWorkspace).open();
   }
 
   async showTaskFileLocationInFileFocus(taskId: string): Promise<void> {

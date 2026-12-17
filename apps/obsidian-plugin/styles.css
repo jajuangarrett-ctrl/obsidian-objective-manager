@@ -2992,6 +2992,14 @@ body.is-mobile .fjg-live-answer-modes button { min-height: 44px; touch-action: m
   grid-template-columns: 26px minmax(0, 1fr) auto;
 }
 .fjg-objective-files-browser .fjg-task-folder-entry-icon { width: 26px; height: 26px; }
+.fjg-objective-files-row-label { display: grid; min-width: 0; }
+.fjg-objective-files-relative-folder {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .fjg-objective-files-controls button:last-child { margin-inline-start: auto; }
 
 /* Scoped to the AI update picker; preserve the existing objective layout. */
