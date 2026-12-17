@@ -986,6 +986,9 @@ export class TaskDashboardView extends ItemView {
           cls: `fjg-task-static-meta${isDueOrOverdue(task.record) ? " is-overdue" : ""}`
         });
       }
+      if (task.record.scheduled_for) {
+        meta.createSpan({ text: `When ${task.record.scheduled_for}`, cls: "fjg-task-static-meta" });
+      }
     } else {
       const status = meta.createEl("select", {
         cls: "fjg-task-meta-control fjg-task-status-select",
@@ -1022,6 +1025,18 @@ export class TaskDashboardView extends ItemView {
         }
       });
       dueDate.addEventListener("click", () => this.taskPlugin.openTaskDueDateModal(task.record.task_id));
+      const when = task.record.scheduled_for;
+      const whenDate = meta.createEl("button", {
+        cls: `fjg-task-meta-control fjg-task-when-date-button${when ? "" : " is-empty"}`,
+        text: when ? `When ${when}` : "Set When",
+        attr: {
+          type: "button",
+          "aria-label": when
+            ? `Change When date for ${task.record.title}, currently ${when}`
+            : `Set When date for ${task.record.title}`
+        }
+      });
+      whenDate.addEventListener("click", () => this.taskPlugin.openTaskWhenDateModal(task.record.task_id));
     }
     if (task.record.delegated_to) {
       meta.createSpan({ text: `Delegated to ${task.record.delegated_to}`, cls: "fjg-task-static-meta" });

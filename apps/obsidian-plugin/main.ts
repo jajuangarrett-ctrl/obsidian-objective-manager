@@ -535,6 +535,20 @@ export default class FjgTaskManagerPlugin extends Plugin {
     ).open();
   }
 
+  openTaskWhenDateModal(taskId: string): void {
+    try {
+      const task = this.workspaceService.getById(taskId);
+      const prior = task.record.scheduled_for || "";
+      const path = task.taskFile.path;
+      new TaskDueDateModal(this.app, task.record.title, prior, async (day) => {
+        await this.workspaceService.changePlanningDay(taskId, day, path, prior);
+        this.refreshDashboard();
+      }, "When date").open();
+    } catch (error) {
+      new Notice(error instanceof Error ? error.message : String(error));
+    }
+  }
+
   openRenameTaskModal(taskId: string): void {
     const task = this.workspaceService.getById(taskId);
     new RenameTaskModal(this.app, task.record.title, async (nextTitle) => {

@@ -79,28 +79,31 @@ export class TaskDueDateModal extends Modal {
   constructor(
     app: App,
     private readonly taskTitle: string,
-    private readonly currentDueDate: string,
-    private readonly submit: (dueDate: string) => Promise<void>
+    private readonly currentDate: string,
+    private readonly submit: (date: string) => Promise<void>,
+    private readonly dateLabel: "Due date" | "When date" = "Due date"
   ) {
     super(app);
   }
 
   onOpen(): void {
     this.modalEl.addClass("fjg-task-due-date-modal");
-    this.setTitle(`Due date: ${this.taskTitle}`);
+    this.setTitle(`${this.dateLabel}: ${this.taskTitle}`);
     this.contentEl.createEl("p", {
-      text: "Choose a due date for this objective, or clear the current date.",
+      text: this.dateLabel === "When date"
+        ? "Choose when to work on this objective. This does not change its due date."
+        : "Choose a due date for this objective, or clear the current date.",
       cls: "fjg-task-due-date-intro"
     });
 
     let input!: HTMLInputElement;
     new Setting(this.contentEl)
-      .setName("Due date")
+      .setName(this.dateLabel)
       .addText((text) => {
         input = text.inputEl;
         text.inputEl.type = "date";
-        text.inputEl.value = this.currentDueDate;
-        text.inputEl.setAttribute("aria-label", `Due date for ${this.taskTitle}`);
+        text.inputEl.value = this.currentDate;
+        text.inputEl.setAttribute("aria-label", `${this.dateLabel} for ${this.taskTitle}`);
       });
 
     const persist = async (clear = false): Promise<void> => {
@@ -126,9 +129,9 @@ export class TaskDueDateModal extends Modal {
     const actions = new Setting(this.contentEl)
       .addButton((button) => button
         .setButtonText("Cancel").onClick(() => this.close()));
-    if (this.currentDueDate) {
+    if (this.currentDate) {
       actions.addButton((button) => button
-        .setButtonText("Clear due date").setWarning().onClick(() => persist(true)));
+        .setButtonText(this.dateLabel === "When date" ? "Clear When date" : "Clear due date").setWarning().onClick(() => persist(true)));
     }
     actions.addButton((button) => button
       .setButtonText("Save").setCta().onClick(() => persist()));

@@ -1,3 +1,7 @@
+## 0.30.73
+
+- Show the When date immediately after Due in objective card headers, using matching controls. Set, change, or clear When without changing Due.
+
 ## 0.30.72 — Draft objective updates from new files
 
 - The Update button still accepts manual entries. Draft from new files now lets you choose objective files, send only those items to OpenAI using the existing key, and edit the result before adding it to Recent Updates.
