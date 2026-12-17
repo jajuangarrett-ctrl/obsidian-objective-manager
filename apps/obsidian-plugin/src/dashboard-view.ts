@@ -1,3 +1,4 @@
+import { objectiveFileShortcutHint, openObjectiveFilesFromGesture } from "./file-focus-integration";
 import { renderRelatedCaptures } from "./related-captures";
 import { renderActionWorkspaceButton } from "./action-workspace-modal";
 import { renderChecklistOrderButton } from "./action-checklist-order";
@@ -1093,18 +1094,11 @@ export class TaskDashboardView extends ItemView {
       attr: {
         type: "button",
         "aria-label": `Browse the objective Files folder for ${task.record.title}`,
-        title: Platform.isMacOS && Platform.isDesktopApp
-          ? "Browse objective files. Option–Shift–click to reveal in FJG File Focus."
-          : Platform.isDesktopApp
-            ? "Browse objective files. Alt–Shift–click to reveal in FJG File Focus."
-            : "Browse objective files."
+        title: objectiveFileShortcutHint
       }
     });
-    fileFocusLocation.addEventListener("click", (event) => invoke(() =>
-      event.altKey && event.shiftKey
-        ? this.taskPlugin.showTaskFileLocationInFileFocus(id)
-        : this.taskPlugin.browseTaskFiles(id)
-    )());
+    fileFocusLocation.addEventListener("click", (event) =>
+      invoke(() => openObjectiveFilesFromGesture(this.taskPlugin, id, event))());
     const copyPath = controls.createEl("button", {
       cls: "fjg-task-copy-path-button",
       attr: { type: "button", "aria-label": `Copy the objective attachment folder path for ${task.record.title}` }

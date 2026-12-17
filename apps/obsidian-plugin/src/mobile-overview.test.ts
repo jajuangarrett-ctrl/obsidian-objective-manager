@@ -19,7 +19,7 @@ class Element {
   classes: Set<string>;
   attrs: Record<string,string>;
   children: Element[] = [];
-  handlers: Record<string, () => unknown> = {};
+  handlers: Record<string, (event?: { altKey?: boolean; shiftKey?: boolean }) => unknown> = {};
   dataset: Record<string,string> = {};
   style = { removeProperty() {} };
   scrollTop = 0;
@@ -46,7 +46,7 @@ class Element {
   addClass(cls: string) { this.classes.add(cls); }
   toggleClass(cls: string, value: boolean) { if (value) this.classes.add(cls); else this.classes.delete(cls); }
   setAttribute(key: string,value: string) { this.attrs[key] = value; }
-  addEventListener(name: string, handler: () => unknown) { this.handlers[name] = handler; }
+  addEventListener(name: string, handler: (event?: { altKey?: boolean; shiftKey?: boolean }) => unknown) { this.handlers[name] = handler; }
   focus() { this.focused = true; }
   appendChild(child: Element) { this.children.push(child); }
   empty() { this.children = []; }
@@ -78,7 +78,7 @@ function setup(mobile: boolean) {
       list: () => [task], projectNames: () => [], getById: () => task,
       startHereFile: () => null, objectiveFiles: () => [{ file }], updateSubtask: vi.fn()
     },
-    copyTaskFolderPath: vi.fn(), showTaskFileLocationInFileFocus: vi.fn(),
+    copyTaskFolderPath: vi.fn(), browseTaskFiles: vi.fn(), showTaskFileLocationInFileFocus: vi.fn(),
     openUpdateModal: vi.fn(), openObjectiveActionModal: vi.fn(), openObjectiveFileReview: vi.fn(), openObjectiveChat: vi.fn(),
     openTask: vi.fn(), openPeoplePicker: vi.fn(), refreshDashboard: vi.fn()
   };
@@ -121,7 +121,8 @@ it("opens on-mobile actions in a full-pane route and restores list context and f
     expect(plugin.openObjectiveFileReview).toHaveBeenNthCalledWith(2, "goal-1", "Vault/Objective/task.md", "view");
     panel.findText("Files · 1")?.handlers.click();
     panel.findText("Evidence.pdf")?.handlers.click();
-    expect(plugin.showTaskFileLocationInFileFocus).toHaveBeenCalledWith("goal-1");
+    expect(plugin.browseTaskFiles).toHaveBeenCalledWith("goal-1");
+    expect(plugin.showTaskFileLocationInFileFocus).not.toHaveBeenCalled();
     expect(plugin.copyTaskFolderPath).toHaveBeenCalledWith("goal-1");
     expect(plugin.openUpdateModal).toHaveBeenCalledWith("goal-1");
     expect(plugin.openObjectiveActionModal).toHaveBeenCalledWith("goal-1", expect.any(Function));
@@ -163,6 +164,13 @@ it("renders a real checklist, status, files and explicit Markdown option in the 
   expect(contentEl.findText("Waiting · No due date")).toBeDefined();
   expect(contentEl.findText("First step · Ongoing")).toBeDefined();
   expect(contentEl.findText("Files · 1")).toBeDefined();
+  const show = contentEl.findText("Show in Files")!;
+  show.handlers.click({ altKey: false, shiftKey: false });
+  expect(plugin.browseTaskFiles).toHaveBeenCalledExactlyOnceWith("goal-1");
+  expect(plugin.showTaskFileLocationInFileFocus).not.toHaveBeenCalled();
+  show.handlers.click({ altKey: true, shiftKey: true });
+  expect(plugin.browseTaskFiles).toHaveBeenCalledTimes(1);
+  expect(plugin.showTaskFileLocationInFileFocus).toHaveBeenCalledExactlyOnceWith("goal-1");
   contentEl.findText("Files · 1")?.handlers.click();
   contentEl.findText("Evidence.pdf")?.handlers.click();
   expect(openFile).toHaveBeenCalledWith(file);

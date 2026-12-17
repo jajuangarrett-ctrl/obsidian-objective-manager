@@ -1,3 +1,7 @@
+## 0.30.75
+
+- **Show in Files** opens the folder popup from standalone objective cards and compact views, just as it does from the dashboard. Shift–Option still reveals the folder in File Focus. The inline Files section in Objectives App remains available from its Files tab.
+
 ## 0.30.74
 
 - In **Show in file**, use **Up** from Files to reach the objective’s parent folder. See files directly in that folder and inside its subfolders, with paths to distinguish duplicate names. The browser stops at the objective boundary; Shift+Option reveal behavior is unchanged.

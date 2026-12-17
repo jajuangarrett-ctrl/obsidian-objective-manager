@@ -1,3 +1,21 @@
+type FileBrowserGesture = Pick<MouseEvent, "altKey" | "shiftKey">;
+
+interface ObjectiveFileActions {
+  browseTaskFiles(id: string): void;
+  showTaskFileLocationInFileFocus(id: string): void | Promise<void>;
+}
+
+/** Consistent shortcut across dashboard, standalone cards, and the app view. */
+export function openObjectiveFilesFromGesture(
+  actions: ObjectiveFileActions, id: string, event?: FileBrowserGesture
+): void | Promise<void> {
+  return event?.altKey && event.shiftKey
+    ? actions.showTaskFileLocationInFileFocus(id)
+    : actions.browseTaskFiles(id);
+}
+
+export const objectiveFileShortcutHint = "Browse objective files. Shift–Option (Shift–Alt) click reveals the folder in File Focus.";
+
 interface PluginRegistry {
   getPlugin?: (id: string) => unknown;
 }

@@ -1,3 +1,4 @@
+import { objectiveFileShortcutHint, openObjectiveFilesFromGesture } from "./file-focus-integration";
 import { renderRelatedCaptures } from "./related-captures";
 import { renderActionWorkspaceButton } from "./action-workspace-modal";
 import { renderChecklistOrderButton } from "./action-checklist-order";
@@ -33,8 +34,15 @@ export class ObjectiveWorkspaceContent {
   }
   dispose(): void { this.disposed = true; this.generation++; this.markdownComponent.unload(); this.contentEl.empty(); }
   refresh(): void { void this.render(); }
-  private button(parent: HTMLElement, label: string, action: () => void): HTMLButtonElement {
+  private button(parent: HTMLElement, label: string, action: (event: MouseEvent) => void): HTMLButtonElement {
     const button = parent.createEl("button", { text: label, attr: { type: "button" } }); button.addEventListener("click", action); return button;
+  }
+  private renderShowInFiles(parent: HTMLElement, observedPath: string): void {
+    const button = this.button(parent, "Show in Files", (event) => {
+      this.runAppAction(observedPath, () => openObjectiveFilesFromGesture(this.plugin, this.taskId, event));
+    });
+    button.setAttribute("aria-label", "Browse objective files");
+    button.setAttribute("title", objectiveFileShortcutHint);
   }
   private openChat(observedPath: string): void {
     if (this.dialog) this.plugin.openObjectiveChat(this.taskId, observedPath, this.dialog.host, undefined, this.dialog.onOpenFile);
@@ -126,7 +134,7 @@ export class ObjectiveWorkspaceContent {
     const { record } = task;
     const observedPath = task.taskFile.path;
     const controls = this.contentEl.createDiv({ cls: "fjg-overview-mobile-controls", attr: { role: "group", "aria-label": "Objective shortcuts" } });
-    this.button(controls, "Show in Files", () => this.selectAppSection("Files", true));
+    this.renderShowInFiles(controls, observedPath);
     this.button(controls, "Copy Path", () => {
       this.runAppAction(observedPath, () => this.plugin.copyTaskFolderPath(this.taskId, { createMissing: false }));
     });
@@ -211,8 +219,7 @@ export class ObjectiveWorkspaceContent {
     const body = this.contentEl.createDiv({ cls: "fjg-overview-mobile-body" });
     body.createEl("p", { text: `${isConvertedOriginal(task.record) ? "Converted original" : statusLabel(task.record.status)} · ${task.record.due ? `Due ${task.record.due}` : "No due date"}`, cls: "fjg-workspace-status" });
     const controls = body.createDiv({ cls: "fjg-overview-mobile-controls", attr: { role: "group", "aria-label": "Objective shortcuts" } });
-    this.button(controls, "Show in Files", () => void this.plugin.showTaskFileLocationInFileFocus(this.taskId))
-      .setAttribute("aria-label", "Show objective attachments in FJG File Focus");
+    this.renderShowInFiles(controls, task.taskFile.path);
     this.button(controls, "Copy path", () => void this.plugin.copyTaskFolderPath(this.taskId))
       .setAttribute("aria-label", "Copy objective attachments folder path");
     this.button(controls, "Update", () => this.plugin.openUpdateModal(this.taskId));
