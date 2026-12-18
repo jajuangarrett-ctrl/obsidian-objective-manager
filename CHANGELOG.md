@@ -1,3 +1,7 @@
+## 0.30.76
+
+- In Talk to Vault, Shift-click a result or citation, or tap its Folder button, to open the same Folder Navigator at that item’s exact parent. Normal clicks still open the objective or referenced file. The updated FJG Note Navigator Toolbar is required.
+
 ## 0.30.75
 
 - **Show in Files** opens the folder popup from standalone objective cards and compact views, just as it does from the dashboard. Shift–Option still reveals the folder in File Focus. The inline Files section in Objectives App remains available from its Files tab.

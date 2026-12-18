@@ -205,7 +205,7 @@ export class VaultObjectiveReviewWorkspace implements ReviewWorkspace {
     return { title: action?.title ?? task.record.title, scopeKey, files: result };
   }
 
-  async openSource(target: ReviewTarget, relativePath: string): Promise<void> {
+  async resolveSource(target: ReviewTarget, relativePath: string): Promise<TFile> {
     if (!safeReviewPath(relativePath)) throw stale();
     const { files } = this.scope(target);
     const snapshot = await this.snapshot(target);
@@ -214,6 +214,11 @@ export class VaultObjectiveReviewWorkspace implements ReviewWorkspace {
     const path = files + "/" + relativePath;
     const file = this.app.vault.getAbstractFileByPath(path);
     if (!(file instanceof TFile) || file.path !== path) throw stale();
+    return file;
+  }
+
+  async openSource(target: ReviewTarget, relativePath: string): Promise<void> {
+    const file = await this.resolveSource(target, relativePath);
     await this.app.workspace.getLeaf("tab").openFile(file, { active: true });
   }
 

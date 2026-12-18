@@ -130,7 +130,7 @@ function setup(tasks = [task("a", "Budget review")], laneHost = false,
   const host = options.dialog ? documentFixture.body.createDiv({ cls: "fjg-objective-workspace-shell" }) : undefined;
   const scoped = options.scope ? {
     objective: { id: tasks[0].record.task_id, observedPath: tasks[0].taskFile.path, title: tasks[0].record.title },
-    workspace: { snapshot: vi.fn(), readSource: vi.fn(), openSource: vi.fn(async () => {}) },
+    workspace: { snapshot: vi.fn(), readSource: vi.fn(), openSource: vi.fn(async () => {}), resolveSource: vi.fn() },
     host: host as unknown as HTMLElement,
     onOpenSource: vi.fn(() => { if (host) { modal.releaseObjectiveHost(host as never);host.remove(); } }),
   } : undefined;
@@ -787,4 +787,61 @@ describe("Answer with sources", () => {
     root.all().find(el => el.attributes["aria-label"] === "Open source: Subfolder/Exact.md")!.handlers.get("click")!();
     expect(scoped!.workspace.openSource).toHaveBeenCalledWith(scoped!.objective,file.relativePath);
   });
+  it("opens the Folder Navigator from a non-Markdown file result with Shift or the separate Folder control", async () => {
+    Object.assign(ui, { mobile: false, width: 1220, deferClose: false, foreignChat: false });
+    let callbacks: any;
+    const session = { active: true, textOnly: true, prepareTextInput: vi.fn(), dispose: vi.fn(),
+      end: vi.fn(), start: vi.fn(async () => callbacks.state("connected", "Ready")) };
+    vi.mocked(DashboardLiveSession).mockImplementation(function (_audio, cb) { callbacks = cb; return session as never; });
+    const { root, modal, scoped, nextOpen, input } = setup(undefined, false, { scope: true });
+    const file = { relativePath: "Teaching /Invoice.pdf", extension: "pdf", size: 35, revision: "1" };
+    const path = "a/Files/" + file.relativePath;
+    const sibling = { path: "a/Files/Teaching /Image.png", extension: "png" };
+    scoped!.workspace.snapshot.mockResolvedValue({ files: [file] });
+    scoped!.workspace.resolveSource.mockResolvedValue({ path });
+    const navigator = vi.fn<(path: string, callback: (path: string) => Promise<void>) => boolean>(() => true);
+    Object.assign(modal.app, { plugins: { getPlugin: vi.fn(() => ({ openFolderNavigatorForFile: navigator })) },
+      vault: { getAbstractFileByPath: vi.fn(() => sibling) } });
+    await modal.start("text");
+    input.value = "Preserve my draft";
+    await callbacks.execute("list_objective_files", JSON.stringify({ query: "", offset: 0 }), "test");
+    const source = root.all().find(el => el.attributes["aria-label"] === "Open source: " + file.relativePath)!;
+    const gesture = { shiftKey: true, preventDefault: vi.fn() };
+    source.handlers.get("click")!(gesture);
+    await vi.waitFor(() => expect(navigator).toHaveBeenCalledWith(path, expect.any(Function)));
+    expect(gesture.preventDefault).toHaveBeenCalledOnce();
+    expect(scoped!.workspace.openSource).not.toHaveBeenCalled();
+    expect(nextOpen).not.toHaveBeenCalled();
+    await navigator.mock.calls[0][1](sibling.path);
+    expect(nextOpen).toHaveBeenCalledWith(sibling, { active: true });
+    expect(input.value).toBe("Preserve my draft");
+    expect(session.end).not.toHaveBeenCalled();
+    root.all().find(el => el.attributes["aria-label"] === "Browse folder for: " + file.relativePath)!.handlers.get("click")!();
+    await vi.waitFor(() => expect(navigator).toHaveBeenCalledTimes(2));
+    source.handlers.get("click")!({ shiftKey: false });
+    expect(scoped!.workspace.openSource).toHaveBeenCalledWith(scoped!.objective, file.relativePath);
+    modal.close();
+  });
+
+  it("keeps a Shift-clicked citation local if the Folder Navigator is missing", async () => {
+    let callbacks: any;
+    const session = { active: true, textOnly: true, prepareTextInput: vi.fn(), dispose: vi.fn(),
+      end: vi.fn(), start: vi.fn(async () => callbacks.state("connected", "Ready")) };
+    vi.mocked(DashboardLiveSession).mockImplementation(function (_audio, cb) { callbacks = cb; return session as never; });
+    const { root, modal, scoped } = setup(undefined, false, { scope: true });
+    root.all().find(el => el.text === "Answer with sources")!.handlers.get("click")!();
+    const file = { relativePath: "Notes.md", extension: "md", size: 20, revision: "1" };
+    scoped!.workspace.snapshot.mockResolvedValue({ files: [file] });
+    scoped!.workspace.readSource.mockResolvedValue(new TextEncoder().encode("Test verified source").buffer);
+    scoped!.workspace.resolveSource.mockResolvedValue({ path: "a/Files/Notes.md" });
+    await modal.start("text");
+    const read = await callbacks.execute("read_objective_file", JSON.stringify({ relative_path: file.relativePath, offset: 0 }), "test");
+    await callbacks.execute("publish_answer", JSON.stringify({ answer: "Test verified source", sources: [{ source_id: read.source_id, quote: "verified source" }] }), "test");
+    const source = root.all().find(el => el.attributes["aria-label"] === "Open source: Notes.md")!;
+    source.handlers.get("click")!({ shiftKey: true, preventDefault: vi.fn() });
+    await vi.waitFor(() => expect(root.all().map(el => el.text).join(" ")).toContain("Enable or update FJG Note Navigator Toolbar"));
+    expect(scoped!.workspace.openSource).not.toHaveBeenCalled();
+    modal.close();
+  });
+
 });

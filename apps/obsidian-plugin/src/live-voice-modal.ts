@@ -2,7 +2,7 @@ import { mountChatControls, mountCopyAnswer } from "./chat-controls";
 import { AnswerEvidence, answerReadAllowed, mountAnswerModes, type CitedAnswer, type LiveAnswerMode } from "./live-answer";
 import { mountSpokenReplies } from "./spoken-replies";
 import { OBJECTIVE_CARD_VIEW } from "./objective-card-view-type";
-import { Modal, Platform, type App, type WorkspaceLeaf } from "obsidian";
+import { Modal, Platform, type App, type TFile, type WorkspaceLeaf } from "obsidian";
 import type FjgTaskManagerPlugin from "../main";
 import { DashboardLiveSession, type LiveState } from "./live-session";
 import { LiveObjectiveFiles, type LiveObjectiveScope } from "./live-objective-files";
@@ -72,7 +72,7 @@ export class LiveVoiceModal extends Modal {
   private lastText?: HTMLElement;
 
   constructor(app: App, private plugin: FjgTaskManagerPlugin, private context: () => string, private released: () => void,
-    private objectiveChat?: { objective: LiveObjectiveScope; workspace: Pick<ReviewWorkspace, "snapshot" | "readSource"> & { openSource?: (target: LiveObjectiveScope, path: string) => Promise<void> }; host?: HTMLElement; onOpenSource?: () => void }) { super(app); }
+    private objectiveChat?: { objective: LiveObjectiveScope; workspace: Pick<ReviewWorkspace, "snapshot" | "readSource"> & { openSource?: (target: LiveObjectiveScope, path: string) => Promise<void>; resolveSource?: (target: LiveObjectiveScope, path: string) => Promise<TFile> }; host?: HTMLElement; onOpenSource?: () => void }) { super(app); }
 
   matchesObjective(scope?: LiveObjectiveScope): boolean {
     const current = this.objectiveChat?.objective;
@@ -143,7 +143,7 @@ export class LiveVoiceModal extends Modal {
     this.transcript.createEl("p", { text: this.objectiveChat
       ? "Try: “What did the latest notes say about next steps?” Supported text is read on request. PDFs and images are not read in this chat."
       : "Try: “What is due this week?” or “Mark my budget review task completed.”", cls: "fjg-live-caption" });
-    this.sources = scroll.createDiv({ cls: "fjg-live-search-results", attr: { "aria-label": "Referenced objectives" } });
+    this.sources = scroll.createDiv({ cls: "fjg-live-search-results", attr: { "aria-label": "Referenced results" } });
     this.updates = scroll.createDiv({ cls: "fjg-live-updates", attr: { role: "log", "aria-label": "Saved task changes", "aria-live": "polite" } });
     this.renderTextComposer(root);
     this.watchWorkspaceLane();
@@ -244,7 +244,7 @@ export class LiveVoiceModal extends Modal {
           if (this.closed || this.session !== session || !session.active) throw Error("Conversation ended.");
           if (name === "read_task" && typeof result.task_id === "string" && typeof result.title === "string") {
             const taskId = result.task_id;
-            return evidence.read(result, result.title, () => this.openObjective(taskId, "reference"));
+            return evidence.read(result, result.title, () => this.openObjective(taskId, "reference"), this.browseObjective(taskId));
           }
           if (name === "read_current_objective" && chat) {
             return evidence.read(result, chat.objective.title, async () => {
@@ -255,25 +255,29 @@ export class LiveVoiceModal extends Modal {
               if (chat.host?.isConnected) { this.minimizeObjectiveChat(); return; }
               if (chat.objective.actionId) throw Error("The action workspace has closed.");
               return this.openObjective(chat.objective.id, "reference");
-            });
+            }, chat.objective.actionId ? undefined : this.browseObjective(chat.objective.id, chat.objective.observedPath));
           }
           if (name === "read_objective_file" && chat && typeof result.relative_path === "string"
               && typeof result.text === "string" && result.text.trim() && chat.workspace.openSource) {
             const path = result.relative_path;
-            return evidence.read(result, path, async () => {
-              await chat.workspace.openSource!(chat.objective, path);
-              if (this.closed) return;
-              // A legacy objective/action modal would cover the newly opened native file.
-              // Its close callback releases the same conversation into the workspace.
-              if (chat.host?.isConnected) chat.onOpenSource?.();
-              const current = this.activePeer(true);
-              if (current) this.browsePeer = current;
-              this.updatePeerControls();
-            });
+            return evidence.read(result, path, () => this.openScopedSource(path), this.browseScopedSource(path));
           }
           return result;
         }
-        if (scoped) return scoped.execute(name, args);
+        if (scoped) {
+          const result = await scoped.execute(name, args);
+          if (!this.closed && this.session === session && session.active && name === "list_objective_files") {
+            const { files } = result as { files: Array<{ relative_path: string }> };
+            this.sources.empty();
+            if (files.length) this.sources.createEl("p", { text: "Referenced files" });
+            const list = this.sources.createEl("ul");
+            for (const { relative_path } of files) {
+              this.mountSourceButtons(list.createEl("li"), relative_path, () => this.openScopedSource(relative_path),
+                this.browseScopedSource(relative_path));
+            }
+          }
+          return result;
+        }
         const result = await tools!.execute(name, args, id);
         if (!this.closed && this.session === session && (name === "find_tasks" || name === "read_task")) {
           const data = result as { tasks?: { task_id: string; title: string }[]; task_id?: string; title?: string };
@@ -282,13 +286,8 @@ export class LiveVoiceModal extends Modal {
           if (tasks.length) this.sources.createEl("p", { text: "Referenced objectives" });
           const list = this.sources.createEl("ul");
           for (const task of tasks) {
-            const button = list.createEl("li").createEl("button", { text: task.title, attr: { "aria-label": `Open objective: ${task.title}` } });
-            button.addEventListener("click", () => {
-              button.disabled = true;
-              void this.openObjective(task.task_id, "reference").catch(() => {
-                if (!this.closed) this.status.setText("Could not open the objective. Ask to search again.");
-              }).finally(() => { button.disabled = false; });
-            });
+            this.mountSourceButtons(list.createEl("li"), task.title,
+              () => this.openObjective(task.task_id, "reference"), this.browseObjective(task.task_id), "Open objective");
           }
         }
         return result;
@@ -359,18 +358,132 @@ export class LiveVoiceModal extends Modal {
     const list = card.createEl("ol");
     for (const source of answer.sources) {
       const item = list.createEl("li");
-      const button = item.createEl("button", { text: source.title, attr: { type: "button", "aria-label": `Open source: ${source.title}` } });
-      button.addEventListener("click", () => {
-        if (this.closed || button.disabled) return;
-        button.disabled = true;
-        void source.open().catch(() => {
-          if (!this.closed) this.status.setText("That source changed or could not open. Ask again to get a current reference.");
-        }).finally(() => { button.disabled = false; });
-      });
+      this.mountSourceButtons(item, source.title, source.open, source.browse);
       item.createEl("blockquote", { text: source.quote, cls: "fjg-live-answer-quote" });
     }
     const scroll = this.chatScroll();
     if (scroll) scroll.scrollTop += card.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
+  }
+
+  private mountSourceButtons(item: HTMLElement, title: string, open: () => Promise<void>,
+    browse?: () => Promise<void>, label = "Open source"): void {
+    const controls = item.createDiv({ cls: "fjg-live-source-actions" });
+    const button = controls.createEl("button", { text: title, attr: {
+      type: "button", "aria-label": `${label}: ${title}`, ...(browse ? { title: "Shift-click to browse the containing folder" } : {})
+    } });
+    const run = (target: HTMLButtonElement, action: () => Promise<void>) => {
+      if (this.closed || target.disabled) return;
+      target.disabled = true;
+      void action().catch((error) => {
+        if (!this.closed) this.status.setText(error instanceof Error ? error.message : "That source could not open.");
+      }).finally(() => { target.disabled = false; });
+    };
+    button.addEventListener("click", (event) => {
+      if (event?.shiftKey && browse) {
+        event.preventDefault();
+        run(button, browse);
+      } else run(button, open);
+    });
+    if (browse) {
+      const folder = controls.createEl("button", { text: "Folder", attr: { type: "button", "aria-label": `Browse folder for: ${title}` } });
+      folder.addEventListener("click", () => run(folder, browse));
+    }
+  }
+
+  private browseObjective(id: string, expectedPath?: string): () => Promise<void> {
+    // The ID is from the locally verified result, not an arbitrary tool-supplied path.
+    return async () => {
+      const task = this.plugin.workspaceService.getById(id);
+      if (expectedPath !== undefined && task.taskFile.path !== expectedPath) throw Error("This objective moved. Reopen it and try again.");
+      await this.browseFilePath(task.taskFile.path);
+    };
+  }
+
+  private browseScopedSource(path: string): (() => Promise<void>) | undefined {
+    const chat = this.objectiveChat;
+    const resolve = chat?.workspace.resolveSource;
+    if (!chat || !resolve) return undefined;
+    return async () => {
+      const file = await resolve.call(chat.workspace, chat.objective, path);
+      await this.browseFilePath(file.path);
+    };
+  }
+
+  private async browseFilePath(path: string): Promise<void> {
+    if (this.closed) return;
+    type Toolbar = { openFolderNavigatorForFile?: (path: string, openFile?: (path: string) => Promise<void>) => boolean };
+    const registry = (this.app as App & { plugins?: { getPlugin?: (id: string) => Toolbar | null } }).plugins;
+    const toolbar = registry?.getPlugin?.("fjg-note-navigator-toolbar");
+    if (!toolbar?.openFolderNavigatorForFile) throw Error("Enable or update FJG Note Navigator Toolbar to browse folders.");
+    if (!toolbar.openFolderNavigatorForFile(path, async (selectedPath) => {
+      if (this.closed) return;
+      const file = this.app.vault.getAbstractFileByPath(selectedPath);
+      if (!file || file.path !== selectedPath || !("extension" in file)) throw Error("That file moved. Open its folder again.");
+      await this.openBrowsedFile(file as TFile);
+    })) throw Error("That containing folder is no longer available.");
+  }
+
+  private async openBrowsedFile(file: TFile): Promise<void> {
+    if (this.closed || this.opening) return;
+    this.opening = true;
+    const epoch = this.navigationEpoch;
+    const workspace = this.app.workspace;
+    let chat: WorkspaceLeaf | undefined;
+    let note: WorkspaceLeaf | undefined;
+    const current = () => !this.closed && epoch === this.navigationEpoch;
+    const allocate = (): WorkspaceLeaf => {
+      const existing = new Set<WorkspaceLeaf>();
+      workspace.iterateAllLeaves(leaf => existing.add(leaf));
+      const leaf = workspace.getLeaf("tab");
+      if (existing.has(leaf)) throw Error("Could not open a new result tab without replacing another view.");
+      return leaf;
+    };
+    try {
+      if (!this.chatLeaf && !this.objectiveChat?.host?.isConnected) {
+        chat = allocate();
+        await chat.setViewState({ type: LIVE_CONVERSATION_VIEW, active: false });
+        if (!current()) return;
+        if (!(chat.view instanceof LiveConversationView) ||
+            chat.view.contentEl.ownerDocument !== this.contentEl.ownerDocument) throw Error("Keep Talk to Vault in its original window.");
+      }
+      if (this.app.vault.getAbstractFileByPath(file.path) !== file) throw Error("That file moved. Open its folder again.");
+      const wide = this.containerEl.ownerDocument.defaultView?.matchMedia("(min-width: 760px)").matches;
+      const anchor = chat ?? this.chatLeaf;
+      note = wide && !Platform.isMobile && anchor && !this.lane
+        ? workspace.createLeafBySplit(anchor, "vertical", false) : allocate();
+      await note.openFile(file, { active: true });
+      if (!current()) return;
+      if (chat) { this.transferToWorkspace(chat); chat = undefined; }
+      this.browsePeer = { leaf: note, view: note.view,
+        path: note.view.getState().file === file.path ? file.path : undefined };
+      const selected = note;
+      note = undefined;
+      await workspace.revealLeaf(selected);
+      if (!current()) return;
+      this.afterScopedSourceOpen();
+      this.noteOnly = false;
+      this.watchWorkspaceLane();
+    } finally {
+      note?.detach();
+      if (chat && chat !== this.chatLeaf) chat.detach();
+      this.opening = false;
+    }
+  }
+
+  private async openScopedSource(path: string): Promise<void> {
+    const chat = this.objectiveChat;
+    if (!chat?.workspace.openSource) throw Error("That source is no longer available.");
+    await chat.workspace.openSource(chat.objective, path);
+    this.afterScopedSourceOpen();
+  }
+
+  private afterScopedSourceOpen(): void {
+    if (this.closed) return;
+    const chat = this.objectiveChat;
+    if (chat?.host?.isConnected) chat.onOpenSource?.();
+    const current = this.activePeer(true);
+    if (current) this.browsePeer = current;
+    this.updatePeerControls();
   }
 
   private async openObjective(taskId: string, _origin: "voice" | "reference", active: () => boolean = () => true): Promise<void> {

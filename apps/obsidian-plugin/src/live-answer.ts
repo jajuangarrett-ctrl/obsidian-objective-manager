@@ -21,7 +21,7 @@ export function normalizeFindBackend(value: { liveBackendModel?: unknown; liveFi
 }
 
 export type LiveAnswerMode = "find" | "answer";
-export type AnswerSource = { title: string; quote: string; open: () => Promise<void> };
+export type AnswerSource = { title: string; quote: string; open: () => Promise<void>; browse?: () => Promise<void> };
 export type CitedAnswer = { answer: string; sources: AnswerSource[] };
 
 export const ANSWER_TOOL = {
@@ -58,11 +58,11 @@ function evidenceText(value: unknown): string[] {
 
 export class AnswerEvidence {
   private sequence = 0;
-  private sources = new Map<string, { title: string; open: AnswerSource["open"]; values: string[] }>();
-  read(result: Record<string, unknown>, title: string, open: AnswerSource["open"]): Record<string, unknown> {
+  private sources = new Map<string, { title: string; open: AnswerSource["open"]; browse?: AnswerSource["browse"]; values: string[] }>();
+  read(result: Record<string, unknown>, title: string, open: AnswerSource["open"], browse?: AnswerSource["browse"]): Record<string, unknown> {
     if (this.sources.size >= 48) this.sources.delete(this.sources.keys().next().value!);
     const id = `S${++this.sequence}`;
-    this.sources.set(id, { title, open, values: evidenceText(result) });
+    this.sources.set(id, { title, open, browse, values: evidenceText(result) });
     return { ...result, source_id: id };
   }
   clear(): void { this.sources.clear(); }
@@ -80,7 +80,7 @@ export class AnswerEvidence {
       const read = typeof source_id === "string" ? this.sources.get(source_id) : undefined;
       if (!read || typeof quote !== "string" || quote.trim().length < 3 || quote.length > 360 || !read.values.some(value => value.includes(quote)))
         throw Error("Use a source ID and an exact quote from a note or record read in this conversation.");
-      return { title: read.title, open: read.open, quote };
+      return { title: read.title, open: read.open, quote, ...(read.browse ? { browse: read.browse } : {}) };
     });
     this.clear();
     return { answer, sources };

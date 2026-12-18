@@ -3007,3 +3007,7 @@ body.is-mobile .fjg-live-answer-modes button { min-height: 44px; touch-action: m
 .fjg-ai-update-choice { display: flex; align-items: center; gap: .65rem; min-height: 44px; padding: .25rem .45rem; overflow-wrap: anywhere; }
 .fjg-ai-update-choice input { flex: none; margin: 0; }
 .fjg-ai-update-draft { width: 100%; min-height: 8rem; resize: vertical; }
+
+.fjg-live-source-actions { display: flex; gap: 6px; align-items: start; }
+.fjg-live-search-results .fjg-live-source-actions > button:first-child { flex: 1 1 auto; min-width: 0; width: auto; overflow-wrap: anywhere; }
+.fjg-live-search-results .fjg-live-source-actions > button:nth-child(2) { flex: 0 0 auto; width: auto; }
