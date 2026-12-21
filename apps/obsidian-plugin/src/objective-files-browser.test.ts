@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 class Element {
   children: Element[] = [];
-  listeners = new Map<string, () => void>();
+  listeners = new Map<string, (event?: unknown) => void>();
   disabled = false;
   value = "";
   scrollTop = 0;
@@ -18,8 +18,8 @@ class Element {
   empty() { this.children = []; }
   setText(text: string) { this.text = text; }
   setAttribute(key: string, value: string) { this.attrs[key] = value; }
-  addEventListener(name: string, run: () => void) { this.listeners.set(name, run); }
-  click() { if (!this.disabled) this.listeners.get("click")?.(); }
+  addEventListener(name: string, run: (event?: unknown) => void) { this.listeners.set(name, run); }
+  click(event = {}) { if (!this.disabled) this.listeners.get("click")?.(event); }
   all(): Element[] { return this.children.flatMap(node => [node, ...node.all()]); }
   button(label: string) { return this.all().find(node => node.attrs["aria-label"] === label)!; }
 }
@@ -67,7 +67,7 @@ function fixture(separate = false) {
   deeper.children = [nested];
   const entries = new Map([workspace, files, sibling, deeper, direct, attachment, nested, unrelated].map(entry => [entry.path, entry]));
   const openFile = vi.fn(async () => {});
-  const app = { vault: { getAbstractFileByPath: (path: string) => entries.get(path) }, workspace: { getLeaf: () => ({ openFile }) } };
+  const app = { vault: { adapter: { getFullPath: (path: string) => "/Users/Test/FJG Vault/" + path }, getAbstractFileByPath: (path: string) => entries.get(path) }, workspace: { getLeaf: () => ({ openFile }) } };
   const modal = new ObjectiveFilesBrowser(app as never, "Example", files.path, workspace.path);
   modal.onOpen();
   return { root: modal.contentEl as unknown as Element, openFile, nested };
@@ -95,6 +95,25 @@ describe("Show in file navigation", () => {
     expect(root.button("Open file Timeline.md")).toBeUndefined();
     root.button("Open file Drafts/Old/Timeline.md").click();
     expect(openFile).toHaveBeenCalledExactlyOnceWith(nested);
+  });
+
+  it("copies a subfolder’s full system path without leaving the current folder", () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    try {
+      const { root, openFile } = fixture();
+      root.button("Up").click();
+      const drafts = root.button("Open folder Drafts");
+      drafts.click({ button: 0, shiftKey: true, altKey: true, preventDefault: vi.fn(), stopPropagation: vi.fn() });
+      expect(writeText).toHaveBeenCalledExactlyOnceWith("/Users/Test/FJG Vault/Recruitment/Example/Drafts");
+      expect(root.button("Up").disabled).toBe(true);
+      expect(root.button("Open folder Drafts")).toBe(drafts);
+      expect(openFile).not.toHaveBeenCalled();
+      drafts.click();
+      expect(root.button("Open folder Old")).toBeDefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("does not ascend to shared or similarly named parent folders", () => {

@@ -142,17 +142,49 @@ export class ObjectiveFilesBrowser extends Modal {
       const folderLabel = relativePath.slice(0, relativePath.lastIndexOf("/"));
       const row = this.list.createEl("button", {
         cls: "fjg-task-folder-entry",
-        attr: { type: "button", "aria-label": `Open ${isFolder ? "folder" : "file"} ${relativePath}`, title: relativePath }
+        attr: { type: "button", "aria-label": `Open ${isFolder ? "folder" : "file"} ${relativePath}`, title: isFolder ? relativePath + " · Shift–Option–click to copy full folder path" : relativePath }
       });
       setIcon(row.createSpan({ cls: "fjg-task-folder-entry-icon" }), isFolder ? "folder" : "file");
       const label = row.createSpan({ cls: "fjg-objective-files-row-label" });
       label.createSpan({ text: entry.name, cls: "fjg-task-folder-entry-name" });
       if (folderLabel) label.createSpan({ text: folderLabel, cls: "fjg-objective-files-relative-folder" });
       setIcon(row.createSpan({ cls: "fjg-task-folder-entry-chevron" }), isFolder ? "chevron-right" : "arrow-up-right");
-      row.addEventListener("click", () => {
-        if (entry instanceof TFolder) this.navigate(entry.path);
-        else void this.openFile(entry);
+      row.addEventListener("click", event => {
+        if (entry instanceof TFolder) {
+          if (event.button === 0 && event.shiftKey && event.altKey && !event.metaKey && !event.ctrlKey) {
+            event.preventDefault();
+            event.stopPropagation();
+            void this.copyFullPath(entry);
+            return;
+          }
+          this.navigate(entry.path);
+        } else void this.openFile(entry);
       });
+    }
+  }
+
+  private async copyFullPath(folder: TFolder): Promise<void> {
+    const vault = this.app.vault;
+    if (!this.includes(folder.path) || vault.getAbstractFileByPath(folder.path) !== folder) {
+      new Notice("That folder is no longer in this objective.");
+      return;
+    }
+    let full: unknown;
+    try {
+      const adapter = vault.adapter;
+      if ("getFullPath" in adapter && typeof adapter.getFullPath === "function") {
+        full = adapter.getFullPath(folder.path);
+      }
+    } catch { /* No usable system path. */ }
+    if (typeof full !== "string" || !/^(?:\/|[A-Za-z]:[\\/]|\\\\)/.test(full)) {
+      new Notice("Full system paths are not available here. Nothing copied.");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(full);
+      new Notice("Copied full folder path.");
+    } catch {
+      new Notice("Could not copy folder path.");
     }
   }
 
