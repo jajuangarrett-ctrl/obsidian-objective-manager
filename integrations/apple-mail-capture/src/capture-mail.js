@@ -4,8 +4,10 @@
 ObjC.import("Foundation");
 ObjC.import("AppKit");
 
-const VAULT_ROOT = "/Users/franklingarrett/FJG Vault";
-const LOG_DIRECTORY = "/Users/franklingarrett/Library/Logs/FJG Task Manager";
+const HOME = String(ObjC.unwrap($.NSHomeDirectory()));
+const VAULT_ROOT = environmentValue("FJG_VAULT_ROOT") || `${HOME}/FJG Vault`;
+const PICKER = `${HOME}/Library/Application Support/FJG Task Manager/Mail Capture/FJG Mail Picker.app/Contents/MacOS/choose-destination`;
+const LOG_DIRECTORY = `${HOME}/Library/Logs/FJG Task Manager`;
 const LOG_PATH = `${LOG_DIRECTORY}/mail-capture.log`;
 const HOST = Application.currentApplication();
 HOST.includeStandardAdditions = true;
@@ -21,7 +23,7 @@ function unwrap(value) {
 
 function environmentValue(name) {
   const value = $.NSProcessInfo.processInfo.environment.objectForKey($(name));
-  return value ? String(unwrap(value)) : "";
+  return String(unwrap(value) || "");
 }
 
 function canonicalPath(value) {
@@ -151,13 +153,29 @@ function selectedMessage() {
 
 function clipboardText() {
   const value = $.NSPasteboard.generalPasteboard.stringForType($.NSPasteboardTypeString);
-  return value ? String(unwrap(value)) : "";
+  return String(unwrap(value) || "");
 }
 
-function interactiveDestination() {
+function destinationChoice() {
+  if (fileExists(PICKER)) {
+    const task = $.NSTask.alloc.init;
+    task.launchPath = $(PICKER);
+    task.arguments = $([canonicalPath(VAULT_ROOT)]);
+    const output = $.NSPipe.pipe;
+    task.standardOutput = output;
+    const error = Ref();
+    if (task.launchAndReturnError(error)) {
+      const data = output.fileHandleForReading.readDataToEndOfFile;
+      task.waitUntilExit;
+      if (task.terminationStatus === 0) {
+        return String(unwrap($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding))).trim();
+      }
+    }
+  }
+  // Preserve both original routes if the native picker is missing or unavailable.
   MAIL.activate();
   const choice = MAIL.displayDialog(
-    "Copy the full destination folder path before choosing Paste Folder Path, or browse the FJG Vault normally.",
+    "Objective search is unavailable. Paste a folder path or browse the FJG Vault.",
     {
       withTitle: "Save Mail to FJG Vault",
       buttons: ["Cancel", "Browse Folders…", "Paste Folder Path"],
@@ -165,10 +183,15 @@ function interactiveDestination() {
       cancelButton: "Cancel"
     }
   ).buttonReturned;
+  return choice === "Paste Folder Path" ? "paste" : "browse";
+}
 
-  if (choice === "Paste Folder Path") {
-    return FJGMailCaptureCore.folderPathFromClipboard(clipboardText());
-  }
+function interactiveDestination() {
+  const choice = destinationChoice();
+  MAIL.activate();
+  if (choice === "paste") return FJGMailCaptureCore.folderPathFromClipboard(clipboardText());
+  if (choice.startsWith("/")) return choice;
+  if (choice !== "browse") throw new Error("User canceled folder selection. (-128)");
   const chosenFolder = MAIL.chooseFolder({
     withPrompt: "Choose an existing FJG Vault folder for this email and its attachments.",
     defaultLocation: Path(canonicalPath(VAULT_ROOT))
@@ -200,7 +223,7 @@ function chooseDestination(folderArgument, pasteFolder) {
 
   if (isDirectory(canonicalDestination)) {
     if (!FJGMailCaptureCore.isInsideVault(vault, canonicalDestination)) {
-      throw new Error("Choose a folder inside /Users/franklingarrett/FJG Vault.");
+      throw new Error(`Choose a folder inside ${vault}.`);
     }
     return { path: canonicalDestination, created: false };
   }
@@ -218,7 +241,7 @@ function chooseDestination(folderArgument, pasteFolder) {
     );
   }
   if (!FJGMailCaptureCore.isInsideVault(vault, canonicalParent)) {
-    throw new Error("Choose a folder inside /Users/franklingarrett/FJG Vault.");
+    throw new Error(`Choose a folder inside ${vault}.`);
   }
 
   const createPath = joinPath(canonicalParent, leafName);

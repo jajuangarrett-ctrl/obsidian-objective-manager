@@ -1,11 +1,9 @@
 # Apple Mail capture for FJG Vault
 
 `Save Mail to FJG Vault` is a macOS Quick Action for one message selected or
-open in Apple Mail. It asks for an existing destination folder inside the real
-FJG Vault, then writes a readable Markdown note and saves every Mail attachment
-beside it. This works with ordinary vault folders and Task Manager `Files`
-folders, including relocated task workspaces under `02 Programs/` and
-`03 Areas/`.
+open in Apple Mail. Search Objective Manager, paste a path, or browse folders.
+The action saves a readable Markdown note and every Mail attachment together
+in the destination you choose.
 
 The capture does not create or use a generic mail archive. It never replaces an
 existing note or attachment: filename conflicts receive `(2)`, `(3)`, and so
@@ -15,19 +13,27 @@ and same-folder Obsidian links for attachments.
 
 ## Install
 
-From this repository, run:
+Install on each Mac with Node.js 20 or later, the repository dependencies
+(`npm ci` at the repository root), and Xcode Command Line Tools. Run this
+command from the repository root.
 
 ```bash
 integrations/apple-mail-capture/scripts/install.sh
 ```
 
-The installer puts the self-contained capture script in:
+The installer builds the native FJG Mail Picker and bundles the Objective
+Manager search code beside the capture script. Saving mail works locally
+without Node.js or an open Obsidian window. Reinstall to pick up future
+changes to the plugin's search logic. The default vault is `~/FJG Vault`.
+Set `FJG_VAULT_ROOT` in the calling environment to use another location.
+
+The capture script is installed here.
 
 ```text
 ~/Library/Application Support/FJG Task Manager/Mail Capture/capture-mail.js
 ```
 
-and installs the Mail Quick Action at:
+The Mail Quick Action is installed here.
 
 ```text
 ~/Library/Services/Save Mail to FJG Vault.workflow
@@ -37,14 +43,26 @@ and installs the Mail Quick Action at:
 
 1. Open Apple Mail and select or open exactly one message.
 2. Choose **Mail > Services > Save Mail to FJG Vault**.
-3. To use an exact path, copy the full folder path before invoking the command,
+3. Choose **Search Objectives…** or press Return. Search by objective title,
+   person, action, project, or tag. Use the arrow keys or click a result.
+   Check the destination under the list, then press Return or choose **Save
+   to Objective**. Double-clicking a result also saves. Cancel leaves the
+   message and vault untouched.
+4. To use an exact path, copy the full folder path before invoking the command,
    then choose **Paste Folder Path**. The workflow reads the clipboard directly;
    there is no need to press Command-V in the macOS folder panel. Paths copied
    from Obsidian may be vault-relative (for example,
    `08 Tasks/Projects/Meeting/Files`) or absolute.
-4. Alternatively, choose **Browse Folders…** and select a destination in the
+5. Alternatively, choose **Browse Folders…** and select a destination in the
    actual FJG Vault hierarchy. For a Task Manager item, choose that task
    workspace's `Files` folder.
+
+Search reads saved objective records each time it opens. It uses Objective
+Manager’s Home search and ranking, including completed objectives. It
+excludes archived and converted records, conflicting IDs, and unrelated
+folders. The folder preview follows the workspace layout, including Inbox,
+projects, relocated objectives, and legacy attachments folders. The picker
+checks the selected record again before handing its path to Mail.
 
 An empty clipboard, multiple clipboard lines, or a folder outside the canonical
 FJG Vault is rejected before the email or any attachment is written. If exactly
@@ -83,8 +101,7 @@ changing the capture model:
   -- --folder "/Users/franklingarrett/FJG Vault/08 Tasks/Projects/Example/Files"
 ```
 
-The script canonicalizes the path, requires that it already exists, and rejects
-destinations outside `/Users/franklingarrett/FJG Vault`.
+The script canonicalizes the path and rejects destinations outside the configured vault.
 
 ## Known boundaries
 

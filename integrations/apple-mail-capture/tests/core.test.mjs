@@ -86,3 +86,69 @@ test("parses an explicit destination folder cleanly", () => {
   );
   assert.throws(() => core.parseArguments(["--unexpected"]), /Unknown argument/);
 });
+
+// Exercise the browser bundle in an isolated JS context, like the macOS picker.
+import { build } from "esbuild";
+import { runInNewContext } from "node:vm";
+import { fileURLToPath } from "node:url";
+
+const bundle = await build({
+  entryPoints: [fileURLToPath(new URL("../src/objectives.mjs", import.meta.url))],
+  bundle: true, platform: "browser", format: "iife", globalName: "FJGObjectives", write: false
+});
+const { catalog } = runInNewContext(bundle.outputFiles[0].text + "\nFJGObjectives");
+function note(id, title, fields = {}) {
+  const created = "2026-01-01T12:00:00Z";
+  return "---\n" + JSON.stringify({ task_id: id, title, created_at: created, updated_at: created,
+    status: "waiting", ...fields }) + "\n---\n";
+}
+
+test("matches Home ranking and searches people, projects, tags and active actions", () => {
+  const c = catalog({});
+  c.add("02 Programs/A/task.md", note("a", "Café", {status: "completed", due: "2026-02-01"}));
+  c.add("03 Areas/B/task.md", note("b", "Launch", { people: ["Café"], tags: ["review"], project: "Demo",
+    subtasks: [{title: "Invite guests"}, {title: "Hidden", status: "archived"}] }));
+  c.add("03 Areas/C/task.md", note("c", "Cafe"));
+  c.finish();
+  const {rows} = c.search("CAFE");
+  assert.equal(rows.map(row => row.id).join(), "c,a,b");
+  assert.equal(rows[1].detail, "Completed · Due 2026-02-01");
+  assert.equal(c.search("demo review cafe invite").rows[0].id, "b");
+  for (const query of ["", "  ", "missing", "hidden"]) assert.equal(c.search(query).count, 0);
+});
+
+test("routes by saved path across layouts and distinguishes identical titles", () => {
+  const c = catalog({inboxRoot: "Intake"});
+  const samples = [
+    ["Intake/Tasks/Original/task.md", "Intake/Files/Original"],
+    ["Intake/Files/Bundle/task.md", "Intake/Files/Bundle/Files"],
+    ["02 Programs/A/One - Objective.md", "02 Programs/A/Files"],
+    ["03 Areas/A/Tasks/Two/Two - Objective.md", "03 Areas/A/Files/Two"],
+    ["08 Tasks/Workspaces/Three/task.md", "08 Tasks/Workspaces/Three/attachments"],
+    ["08 Tasks/Projects/P/Tasks/Four.md", "08 Tasks/Projects/P/Files"]
+  ];
+  samples.forEach(([path], i) => c.add(path, note(String(i), "Example")));
+  c.finish();
+  const result = c.search("example");
+  assert.equal(result.count, samples.length);
+  for (const row of result.rows) {
+    assert.equal(row.folder, samples[Number(row.id)][1]);
+    assert.equal(c.current(row.path, row.id, note(row.id, row.title)), true);
+    assert.equal(c.current(row.path, row.id, note("changed", row.title)), false);
+  }
+});
+
+test("excludes unrelated, ambiguous, converted, invalid and archived records", () => {
+  const c = catalog({});
+  c.add("02 Programs/Test/Subtasks/A/task.md", note("x", "Test"));
+  c.add("Elsewhere/task.md", note("y", "Test"));
+  c.add("02 Programs/A/task.md", note("dup", "Test"));
+  c.add("02 Programs/B/task.md", note("dup", "Test"));
+  c.add("02 Programs/C/task.md", note("old", "Test", {status: "archived"}));
+  c.add("03 Areas/D/task.md", note("child", "Test"));
+  c.add("03 Areas/E/task.md", note("parent", "Parent", {subtasks: [{title: "Action", source_task_id: "child"}]}));
+  c.add("03 Areas/F/task.md", "broken");
+  c.finish();
+  assert.equal(c.search("test").count, 0);
+  assert.equal(c.search("parent").count, 1);
+});
