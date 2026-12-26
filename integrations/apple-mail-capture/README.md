@@ -43,10 +43,11 @@ The Mail Quick Action is installed here.
 
 1. Open Apple Mail and select or open exactly one message.
 2. Choose **Mail > Services > Save Mail to FJG Vault**.
-3. Choose **Search Objectives…** or press Return. Search by objective title,
-   person, action, project, or tag. Use the arrow keys or click a result.
-   Check the destination under the list, then press Return or choose **Save
-   to Objective**. Double-clicking a result also saves. Cancel leaves the
+3. Choose **Search Objectives and Actions…** or press Return. Search by objective title,
+   person, action, project, or tag. Each matching action with a registered
+   attachment folder appears separately, with its parent objective and status.
+   Use the arrow keys or click a result. Check the destination under the list,
+   then press Return or choose **Save to Action** / **Save to Objective**. Double-clicking a result also saves. Cancel leaves the
    message and vault untouched.
 4. Choose **AI Search…** to describe the folder or objective in ordinary
    language. **Apple Intelligence · Local** is selected by default and runs
@@ -79,7 +80,10 @@ Manager’s Home search and ranking, including completed objectives. It
 excludes archived and converted records, conflicting IDs, and unrelated
 folders. The folder preview follows the workspace layout, including Inbox,
 projects, relocated objectives, and legacy attachments folders. The picker
-checks the selected record again before handing its path to Mail.
+checks the selected record again before handing its path to Mail. Action destinations
+are the exact registered `Subtasks/...` folders under the objective’s files folder;
+missing/unassigned or duplicate mappings are not guessed. Actions without a
+registered folder still help match the parent objective.
 
 An empty clipboard, multiple clipboard lines, or a folder outside the canonical
 FJG Vault is rejected before the email or any attachment is written. If exactly

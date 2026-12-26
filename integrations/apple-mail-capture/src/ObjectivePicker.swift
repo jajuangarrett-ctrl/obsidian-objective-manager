@@ -63,7 +63,7 @@ struct Catalog {
               destination.resolvingSymlinksInPath().path == destination.path,
               destination.path.hasPrefix(vault.path + "/"),
               let text = try? String(contentsOf: file, encoding: .utf8),
-              index.invokeMethod("current", withArguments: [path, id, text])?.toBool() == true else { return nil }
+              index.invokeMethod("current", withArguments: [path, id, text, row["actionId"] ?? "", folder])?.toBool() == true else { return nil }
         return destination.path
     }
 }
@@ -72,7 +72,7 @@ final class ObjectivePicker: NSObject, NSWindowDelegate, NSSearchFieldDelegate, 
     private let window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 680, height: 570),
                                  styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
     private let field = NSSearchField()
-    private let summary = NSTextField(labelWithString: "Loading objectives…")
+    private let summary = NSTextField(labelWithString: "Loading objectives and actions…")
     private let table = NSTableView()
     private let destination = NSTextField(wrappingLabelWithString: "")
     private let save = NSButton(title: "Save to Objective", target: nil, action: nil)
@@ -81,7 +81,7 @@ final class ObjectivePicker: NSObject, NSWindowDelegate, NSSearchFieldDelegate, 
     private var choice = "cancel"
 
     func choose(vault: URL) -> String {
-        window.title = "Search Objectives"
+        window.title = "Search Objectives and Actions"
         window.delegate = self
         window.minSize = NSSize(width: 540, height: 390)
         window.isReleasedWhenClosed = false
@@ -162,9 +162,9 @@ final class ObjectivePicker: NSObject, NSWindowDelegate, NSSearchFieldDelegate, 
         if (catalog?.count ?? 0) == 0 {
             summary.stringValue = "No objectives loaded. Check Objective Manager or use Browse Folders."
         } else if query.isEmpty {
-            summary.stringValue = "Type to find an objective for this message and its attachments."
+            summary.stringValue = "Type to find an objective or action for this message and its attachments."
         } else if total == 0 {
-            summary.stringValue = "No matching objectives. Try another name or keyword."
+            summary.stringValue = "No matching objectives or actions. Try another name or keyword."
         } else {
             summary.stringValue = total > found.count ? "Showing \(found.count) of \(total) matches. Keep typing to narrow the list."
                 : total == 1 ? "1 match" : "\(total) matches"
@@ -185,6 +185,7 @@ final class ObjectivePicker: NSObject, NSWindowDelegate, NSSearchFieldDelegate, 
     private func updateDestination() {
         let row = table.selectedRow
         save.isEnabled = rows.indices.contains(row)
+        save.title = save.isEnabled && rows[row]["kind"] == "action" ? "Save to Action" : "Save to Objective"
         destination.stringValue = save.isEnabled ? "Save in  " + rows[row]["folder"]! : ""
         destination.toolTip = destination.stringValue
     }
@@ -235,7 +236,7 @@ final class ObjectivePicker: NSObject, NSWindowDelegate, NSSearchFieldDelegate, 
     @objc private func confirm() {
         guard rows.indices.contains(table.selectedRow) else { return }
         guard let path = catalog?.verifiedFolder(rows[table.selectedRow]) else {
-            summary.stringValue = "This objective changed or moved. Cancel and search again."
+            summary.stringValue = "This objective or action changed or moved. Cancel and search again."
             save.isEnabled = false
             return
         }

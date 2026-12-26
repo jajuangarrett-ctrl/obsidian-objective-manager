@@ -12,7 +12,7 @@ let dialog = NSAlert()
 dialog.messageText = "Save Mail to FJG Vault"
 dialog.informativeText = "Choose where to save the message and its attachments."
 dialog.icon = NSWorkspace.shared.icon(forFile: "/System/Applications/Mail.app")
-dialog.addButton(withTitle: "Search Objectives…")
+dialog.addButton(withTitle: "Search Objectives and Actions…")
 dialog.addButton(withTitle: "Paste Folder Path")
 dialog.addButton(withTitle: "Browse Folders…")
 dialog.addButton(withTitle: "AI Search…")
