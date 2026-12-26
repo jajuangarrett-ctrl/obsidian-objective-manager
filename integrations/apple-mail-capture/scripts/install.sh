@@ -10,7 +10,7 @@ service_document="${service_root}/Contents/document.wflow"
 
 /usr/bin/env node "${script_directory}/build.mjs"
 
-/usr/bin/xcrun swiftc -O "${integration_root}/src/ObjectivePicker.swift" "${integration_root}/src/main.swift" -o "${integration_root}/dist/choose-destination"
+/usr/bin/xcrun swiftc -O "${integration_root}/src/ObjectivePicker.swift" "${integration_root}/src/AIFolderPicker.swift" "${integration_root}/src/main.swift" -o "${integration_root}/dist/choose-destination"
 
 if [[ -e "${service_document}" ]] && ! /usr/bin/grep -q "FJG_MAIL_CAPTURE_WORKFLOW" "${service_document}"; then
   existing_service_name="$(/usr/libexec/PlistBuddy -c 'Print :NSServices:0:NSMenuItem:default' "${service_root}/Contents/Info.plist" 2>/dev/null || true)"

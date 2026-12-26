@@ -3,7 +3,7 @@
 import { DEFAULT_ACTIVE_ROOT, DEFAULT_ARCHIVE_ROOT, DEFAULT_INBOX_ROOT,
   normalizeVaultPath, parseTaskMarkdown, statusLabel, taskArtifactFilesPath,
   taskFilesFolderPath } from "@fjg/task-core";
-import { searchFocusObjectives } from "../../../apps/obsidian-plugin/src/focus-home-model";
+import { searchFocusObjectives, canUseFocusObjective } from "../../../apps/obsidian-plugin/src/focus-home-model";
 import { isObjectiveFileName, taskArtifactPathParts } from "../../../apps/obsidian-plugin/src/objective-file-names";
 import { isTaskRelocationPath, TASK_RELOCATION_ROOTS } from "../../../apps/obsidian-plugin/src/task-relocation";
 
@@ -66,6 +66,13 @@ export function catalog(settings) {
     })) };
   }
 
+  function allForAI() {
+    return [...tasks.values()].filter(canUseFocusObjective).map(({record, path, folder}) => ({
+      title: record.title, path, folder, id: record.task_id,
+      detail: "Objective · " + statusLabel(record.status)
+    }));
+  }
+
   function current(path, id, markdown) {
     const task = tasks.get(id);
     if (task?.path !== path) return false;
@@ -74,5 +81,5 @@ export function catalog(settings) {
       return record.task_id === id && record.status !== "archived" && !record.converted_to && record.title === task.record.title;
     } catch { return false; }
   }
-  return { roots, destination, add, finish, search, current };
+  return { roots, destination, add, finish, search, allForAI, current };
 }

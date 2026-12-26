@@ -15,9 +15,9 @@ dialog.icon = NSWorkspace.shared.icon(forFile: "/System/Applications/Mail.app")
 dialog.addButton(withTitle: "Search Objectives…")
 dialog.addButton(withTitle: "Paste Folder Path")
 dialog.addButton(withTitle: "Browse Folders…")
+dialog.addButton(withTitle: "AI Search…")
 dialog.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
-switch dialog.runModal() {
-case .alertFirstButtonReturn:
+func installEditMenu() {
     let edit = NSMenu(title: "Edit")
     for (name, selector, key) in [("Paste", #selector(NSText.paste(_:)), "v"),
                                   ("Copy", #selector(NSText.copy(_:)), "c"),
@@ -28,8 +28,20 @@ case .alertFirstButtonReturn:
     let menu = NSMenu()
     menu.addItem(withTitle: "Edit", action: nil, keyEquivalent: "").submenu = edit
     app.mainMenu = menu
+}
+if CommandLine.arguments.contains("--ai-picker") {
+    installEditMenu()
+    print(AIFolderPicker().choose(vault: vault))
+    exit(0)
+}
+switch dialog.runModal() {
+case .alertFirstButtonReturn:
+    installEditMenu()
     print(ObjectivePicker().choose(vault: vault))
 case .alertSecondButtonReturn: print("paste")
 case .alertThirdButtonReturn: print("browse")
+case NSApplication.ModalResponse(rawValue: NSApplication.ModalResponse.alertThirdButtonReturn.rawValue + 1):
+    installEditMenu()
+    print(AIFolderPicker().choose(vault: vault))
 default: print("cancel")
 }

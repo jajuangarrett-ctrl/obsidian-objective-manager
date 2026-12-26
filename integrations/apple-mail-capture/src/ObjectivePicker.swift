@@ -51,6 +51,10 @@ struct Catalog {
                 result?.forProperty("rows")?.toArray() as? [Row] ?? [])
     }
 
+    func allForAI() -> [Row] {
+        index.invokeMethod("allForAI", withArguments: [])?.toArray() as? [Row] ?? []
+    }
+
     func verifiedFolder(_ row: Row) -> String? {
         guard let path = row["path"], let id = row["id"], let folder = row["folder"] else { return nil }
         let file = vault.appendingPathComponent(path)
