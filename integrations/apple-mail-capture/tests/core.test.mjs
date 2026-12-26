@@ -152,3 +152,15 @@ test("excludes unrelated, ambiguous, converted, invalid and archived records", (
   assert.equal(c.search("test").count, 0);
   assert.equal(c.search("parent").count, 1);
 });
+
+test("AI catalogue includes valid objective destinations, not archived or converted records", () => {
+  const c = catalog({});
+  c.add("02 Programs/A/task.md", note("a", "Parent support", {status: "waiting"}));
+  c.add("02 Programs/B/task.md", note("b", "Old support", {status: "archived"}));
+  c.add("03 Areas/C/task.md", note("c", "Other support", {status: "completed"}));
+  c.finish();
+  const rows = c.allForAI();
+  assert.equal(rows.map(row => row.id).sort().join(), "a,c");
+  assert.equal(rows[0].folder, "02 Programs/A/Files");
+  assert.equal(Object.hasOwn(rows[0], "body"), false);
+});

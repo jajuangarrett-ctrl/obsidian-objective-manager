@@ -1,7 +1,7 @@
 # Apple Mail capture for FJG Vault
 
 `Save Mail to FJG Vault` is a macOS Quick Action for one message selected or
-open in Apple Mail. Search Objective Manager, paste a path, or browse folders.
+open in Apple Mail. Search Objective Manager, use AI Search, paste a path, or browse folders.
 The action saves a readable Markdown note and every Mail attachment together
 in the destination you choose.
 
@@ -14,7 +14,7 @@ and same-folder Obsidian links for attachments.
 ## Install
 
 Install on each Mac with Node.js 20 or later, the repository dependencies
-(`npm ci` at the repository root), and Xcode Command Line Tools. Run this
+(`npm ci` at the repository root), and Xcode Command Line Tools with a macOS 26 or later SDK. The Apple Intelligence option requires a compatible OS and enabled on-device model. Run this
 command from the repository root.
 
 ```bash
@@ -48,12 +48,25 @@ The Mail Quick Action is installed here.
    Check the destination under the list, then press Return or choose **Save
    to Objective**. Double-clicking a result also saves. Cancel leaves the
    message and vault untouched.
-4. To use an exact path, copy the full folder path before invoking the command,
+4. Choose **AI Search…** to describe the folder or objective in ordinary
+   language. **Apple Intelligence · Local** is selected by default and runs
+   entirely on-device on a supported Mac with Apple Intelligence enabled.
+   **OpenAI · Deeper** reuses the existing Objective Manager OpenAI API key
+   and model; only the entered search and a bounded shortlist of candidate
+   folder names/paths are sent to OpenAI, never the selected email, attachments
+   or note body. It uses API credits. Press Search, review the ranked suggestions
+   and choose **Save to Selected Folder**. No AI result is allowed to create or
+   select an arbitrary path; only locally indexed destinations can be selected.
+   If AI is unavailable, matching local keyword results are clearly labeled;
+   there is no automatic switch to OpenAI. Search spans visible vault folders
+   and valid Objective Manager destinations. It does not semantic-search file
+   contents.
+5. To use an exact path, copy the full folder path before invoking the command,
    then choose **Paste Folder Path**. The workflow reads the clipboard directly;
    there is no need to press Command-V in the macOS folder panel. Paths copied
    from Obsidian may be vault-relative (for example,
    `08 Tasks/Projects/Meeting/Files`) or absolute.
-5. Alternatively, choose **Browse Folders…** and select a destination in the
+6. Alternatively, choose **Browse Folders…** and select a destination in the
    actual FJG Vault hierarchy. For a Task Manager item, choose that task
    workspace's `Files` folder.
 

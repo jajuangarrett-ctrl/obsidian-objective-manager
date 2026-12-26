@@ -38,16 +38,14 @@ struct MailFolderSearch {
             guard properties.isDirectory == true, u.path.hasPrefix(prefix) else { continue }
             let path = String(u.path.dropFirst(prefix.count))
             // Ignore duplicated absolute vault trees and infrastructure; ordinary visible folders remain eligible.
-            if path.hasPrefix("Users/"), path.contains("/FJG Vault") { walker.skipDescendants(); continue }
+            if path.hasPrefix("Users/"), path.components(separatedBy: "/").last == "FJG Vault" { walker.skipDescendants(); continue }
             rows.append(["title": u.lastPathComponent, "folder": path, "detail": "Folder"])
         }
         return rows
     }
     static func merge(directories: [Row], objectives: [Row]) -> [Row] {
-        var byPath = [String: Row]()
-        for r in directories { if let f = r["folder"] { byPath[f] = r } }
-        for r in objectives { if let f = r["folder"] { byPath[f] = r } }
-        return Array(byPath.values)
+        let objectivePaths = Set(objectives.compactMap { $0["folder"] })
+        return objectives + directories.filter { !objectivePaths.contains($0["folder"] ?? "") }
     }
     static func ranked(_ rows: [Row], query: String, expansion: String, limit: Int = 24) -> [Row] {
         let original = Array(Set(words(query))).sorted()
@@ -120,7 +118,7 @@ struct MailFolderSearch {
             prompt: String(query.prefix(360)))
         try Task.checkCancellation()
         let shortlist = ranked(candidates, query: query, expansion: expansion)
-        if shortlist.isEmpty { return ([], true) }
+        if shortlist.isEmpty { return ([], false) }
         let list = shortlist.enumerated().map { i,r in "\(i+1): \(String((r["title"] ?? "").prefix(80))) | \(String((r["folder"] ?? "").suffix(180)))" }.joined(separator: "\n")
         do {
             let result = try await response(provider, vault: vault,
