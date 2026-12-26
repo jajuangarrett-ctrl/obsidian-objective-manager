@@ -6,7 +6,7 @@
   <key>CFBundleIdentifier</key><string>com.fjg.mail-picker</string>
   <key>CFBundleName</key><string>FJG Mail Picker</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleVersion</key><string>2</string>
+  <key>CFBundleVersion</key><string>3</string>
   <key>LSUIElement</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict>

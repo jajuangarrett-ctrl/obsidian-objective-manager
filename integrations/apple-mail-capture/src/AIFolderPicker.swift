@@ -47,10 +47,16 @@ struct MailFolderSearch {
         let objectivePaths = Set(objectives.compactMap { $0["folder"] })
         return objectives + directories.filter { !objectivePaths.contains($0["folder"] ?? "") }
     }
+    // Match the user's own terms across a destination and its ancestors.
+    // Require a title hit so descendants don't inherit a complete match.
+    private static func coversQuery(_ terms: [String], title: [String], path: [String]) -> Bool {
+        terms.count > 1 && terms.contains(where: title.contains)
+            && terms.allSatisfy { title.contains($0) || path.contains($0) }
+    }
     static func ranked(_ rows: [Row], query: String, expansion: String, limit: Int = 24) -> [Row] {
         let original = Array(Set(words(query))).sorted()
         let expanded = Array(Set(words(String(expansion.prefix(400))).filter { !original.contains($0) })).sorted()
-        let scored: [(Row, Int)] = rows.compactMap { row in
+        let scored: [(row: Row, score: Int, complete: Bool)] = rows.compactMap { row in
             let title = words(row["title"] ?? "")
             let path = words(row["folder"] ?? "")
             func score(_ term: String) -> Int {
@@ -66,9 +72,30 @@ struct MailFolderSearch {
             if row["id"] != nil { s += 3 }
             if path.contains("archive") || path.contains("archived") { s -= 8 }
             if row["folder"]?.hasPrefix("00 Inbox/") == true || row["folder"]?.hasPrefix("02 Programs/") == true || row["folder"]?.hasPrefix("03 Areas/") == true { s += 2 }
-            return (row, s)
+            return (row, s, coversQuery(original, title: title, path: path))
         }
-        return scored.sorted { a,b in a.1 == b.1 ? (a.0["folder"] ?? "") < (b.0["folder"] ?? "") : a.1 > b.1 }.prefix(limit).map { $0.0 }
+        return scored.sorted { a, b in
+            if a.complete != b.complete { return a.complete }
+            if a.score != b.score { return a.score > b.score }
+            return (a.row["folder"] ?? "") < (b.row["folder"] ?? "")
+        }.prefix(limit).map { $0.row }
+    }
+    static func reranked(_ shortlist: [Row], query: String, selected: [Int]) -> [Row] {
+        let terms = Array(Set(words(query)))
+        let used = Set(selected)
+        let order = selected + shortlist.indices.filter { !used.contains($0) }
+        // Preserve model order within each group, even when the model omitted a strong match.
+        var complete = [Row]()
+        var partial = [Row]()
+        for index in order {
+            let row = shortlist[index]
+            if coversQuery(terms, title: words(row["title"] ?? ""), path: words(row["folder"] ?? "")) {
+                complete.append(row)
+            } else {
+                partial.append(row)
+            }
+        }
+        return complete + partial
     }
     static func ids(_ output: String, count: Int) -> [Int] {
         // Accept only numbered candidates, not arbitrary model-supplied paths.
@@ -127,8 +154,7 @@ struct MailFolderSearch {
             try Task.checkCancellation()
             let selected = ids(result, count: shortlist.count)
             if !selected.isEmpty {
-                let used = Set(selected)
-                return (selected.map { shortlist[$0] } + shortlist.enumerated().filter { !used.contains($0.offset) }.map { $0.element }, true)
+                return (reranked(shortlist, query: query, selected: selected), true)
             }
         } catch is CancellationError { throw CancellationError() }
         catch { /* Retain keyword-expanded candidates when reranking fails. */ }

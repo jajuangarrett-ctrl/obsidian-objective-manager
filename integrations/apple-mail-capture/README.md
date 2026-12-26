@@ -59,8 +59,12 @@ The Mail Quick Action is installed here.
    select an arbitrary path; only locally indexed destinations can be selected.
    If AI is unavailable, matching local keyword results are clearly labeled;
    there is no automatic switch to OpenAI. Search spans visible vault folders
-   and valid Objective Manager destinations. It does not semantic-search file
-   contents.
+   and valid Objective Manager destinations. A multiword search prioritizes
+   destinations that match every search term across the title and full path,
+   with at least one term in the title. For example, “basic needs funding”
+   matches “Basic-Needs/Budgets and Funding” ahead of partial title matches.
+   AI ranks results within each group. Search does not read email or note
+   bodies to rank destinations.
 5. To use an exact path, copy the full folder path before invoking the command,
    then choose **Paste Folder Path**. The workflow reads the clipboard directly;
    there is no need to press Command-V in the macOS folder panel. Paths copied
