@@ -22,3 +22,14 @@ export function agendaChoice(record: Pick<TaskRecord, "people" | "agenda_selecte
   if (record.agenda_preference_set || record.people?.length || !people.length) return record.agenda_selected === true;
   return true;
 }
+
+
+/** An action is a distinct agenda row even when its parent is not on an agenda. */
+export function agendaActions(tasks: readonly {record:TaskRecord; archived:boolean; taskFile:{path:string}}[]) {
+  return tasks.filter(task => !task.archived && !task.record.converted_to && !["completed","archived"].includes(task.record.status))
+    .flatMap(({record,taskFile}) => record.subtasks
+      .filter(action => !action.completed && !["completed","archived"].includes(action.status) && normalizePeople(action.people || []).length)
+      .map(action => ({id:action.id,parentId:record.task_id,parentTitle:record.title,title:action.title,
+        people:normalizePeople(action.people || []),status:action.status,due:action.due,path:taskFile.path})))
+    .sort((a,b)=>a.parentId.localeCompare(b.parentId)||a.id.localeCompare(b.id));
+}

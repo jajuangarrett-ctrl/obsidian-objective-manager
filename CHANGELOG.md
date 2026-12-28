@@ -1,3 +1,8 @@
+## 0.30.78
+
+- Assign People directly to individual actions using the same roster and multi-select as objectives. Action assignments are independent of the parent, preserve Delegated to and sync to Agenda Center while open. Assignment chips are available in action lists and details.
+- Preserve People through action edits and promotion; export backward-compatible action rows with stable parent and action IDs.
+
 ## 0.30.77
 
 - Shift–Option–click a folder inside the Show in Files popup to copy its full system path. The shortcut on the Show in Files button itself still reveals the objective folder in File Focus.

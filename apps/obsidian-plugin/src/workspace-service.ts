@@ -7,7 +7,7 @@ import { VaultObjectiveReviewWorkspace } from "./objective-file-review-vault";
 import { movedPath, rewriteMovedLinks } from "./move-links";
 import { DeleteConfirmation, DeletePreview, ObjectiveDeleteTransaction, previewObjectiveDelete } from "./objective-delete";
 import YAML from "yaml";
-import { AGENDA_FOLDER, OBJECTIVE_AGENDA_PATH, agendaObjectives, agendaChoice, normalizePeople } from "./people-model";
+import { AGENDA_FOLDER, OBJECTIVE_AGENDA_PATH, agendaObjectives, agendaActions, agendaChoice, normalizePeople } from "./people-model";
 import { App, normalizePath, TFile, TFolder } from "obsidian";
 import {
   appendUpdateMarkdown,
@@ -378,7 +378,7 @@ export class TaskWorkspaceService {
   }
 
   peopleNames(): string[] {
-    return normalizePeople([...this.rosterPeople, ...this.list({ includeArchived: true }).flatMap(task => task.record.people || [])]).sort((a,b)=>a.localeCompare(b));
+    return normalizePeople([...this.rosterPeople, ...this.list({ includeArchived: true }).flatMap(task => [...(task.record.people || []), ...task.record.subtasks.flatMap(action => action.people || [])])]).sort((a,b)=>a.localeCompare(b));
   }
 
   async changePeople(taskId: string, people: string[], agendaSelected?: boolean): Promise<IndexedTask> {
@@ -397,11 +397,41 @@ export class TaskWorkspaceService {
     return this.getById(taskId);
   }
 
+  /** Save only the selected action's People YAML field using the latest note.
+   * Other actions, parent associations, comments, delegation and draft edits stay intact. */
+  async changeActionPeople(target: ReviewTarget, previous: readonly string[], people: readonly string[]): Promise<void> {
+    const task = this.getById(target.id), file = task.taskFile;
+    const next = normalizePeople(people);
+    const stale = () => new Error("This action moved, changed or is read-only. Reopen People and try again.");
+    if (task.archived || file.path !== target.observedPath || !target.actionId) throw stale();
+    await this.app.vault.process(file, source => {
+      const current = this.getById(target.id), { record } = parseTaskMarkdown(source);
+      const index = record.subtasks.findIndex(action => action.id === target.actionId);
+      const action = record.subtasks[index];
+      if (!action || current.taskFile !== file || current.archived || file.path !== target.observedPath ||
+          record.task_id !== target.id || ["completed","archived"].includes(record.status) || record.converted_to ||
+          action.status === "archived" || record.subtasks.filter(item=>item.id===target.actionId).length !== 1) throw stale();
+      if (JSON.stringify(normalizePeople(action.people || [])) !== JSON.stringify(normalizePeople(previous))) throw stale();
+      if (JSON.stringify(normalizePeople(action.people || [])) === JSON.stringify(next)) return source;
+      const frontmatter = source.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+      if (!frontmatter) throw stale();
+      const meta = YAML.parseDocument(frontmatter[1]), sequence = meta.get("subtasks", true);
+      if (meta.errors.length || !YAML.isSeq(sequence) || sequence.items.length !== record.subtasks.length) throw stale();
+      const node = sequence.items[index];
+      if (!YAML.isMap(node) || (String(node.get("id") || "").trim() || `subtask-${index+1}`) !== target.actionId) throw stale();
+      if (next.length) node.set("people", next);
+      else node.delete("people");
+      meta.set("updated_at", new Date().toISOString());
+      return `---\n${meta.toString()}---${source.slice(frontmatter[0].length)}`;
+    });
+    await this.refresh();
+  }
+
   private async exportObjectiveAgenda(): Promise<void> {
     // This derived snapshot lives beside the existing agenda sources for portable folder import.
     // Do not create an agenda folder in vaults that do not already use the Agenda Dashboard.
     if (!this.app.vault.getAbstractFileByPath(AGENDA_FOLDER)) return;
-    const content = JSON.stringify({ version: 1, vault: this.app.vault.getName?.() || "", objectives: agendaObjectives(this.list({includeArchived:true})) }, null, 2) + "\n";
+    const content = JSON.stringify({ version: 1, vault: this.app.vault.getName?.() || "", objectives: agendaObjectives(this.list({includeArchived:true})), actions: agendaActions(this.list({includeArchived:true})) }, null, 2) + "\n";
     const write = async () => {
       const file = this.app.vault.getAbstractFileByPath(OBJECTIVE_AGENDA_PATH);
       if (file instanceof TFile) { if (await this.app.vault.read(file) !== content) await this.app.vault.modify(file,content); }
@@ -1590,7 +1620,8 @@ ${clean}`].filter(Boolean).join("\n\n")
         ...item, status: source.record.status, completed: source.record.status === "completed", due: source.record.due,
         notes: source.notes, history, source_task_id: sourceId,
         ...(source.record.scheduled_for ? { scheduled_for: source.record.scheduled_for } : {}),
-        ...(source.record.delegated_to ? { delegated_to: source.record.delegated_to } : {})
+        ...(source.record.delegated_to ? { delegated_to: source.record.delegated_to } : {}),
+        ...(source.record.people?.length ? { people: [...source.record.people] } : {})
       } : item));
       if (sourceFolder instanceof TFolder) {
         await this.app.fileManager.renameFile(sourceFolder, destination);
@@ -1626,7 +1657,7 @@ ${clean}`].filter(Boolean).join("\n\n")
     const sourcePath = await this.ensureSubtaskFolder(parentId, subtaskId);
     const sourceFolder = this.app.vault.getAbstractFileByPath(sourcePath);
     if (!(sourceFolder instanceof TFolder)) throw new Error("Subtask folder missing.");
-    const created = await this.createTask({ title: sub.title, status: sub.status, due: sub.due, scheduledFor: sub.scheduled_for, delegatedTo: sub.delegated_to, project: parent.record.project, details: sub.notes });
+    const created = await this.createTask({ title: sub.title, status: sub.status, due: sub.due, scheduledFor: sub.scheduled_for, delegatedTo: sub.delegated_to, people: sub.people, project: parent.record.project, details: sub.notes });
     const destination = `${this.relatedFilesPath(created)}/Subtask materials`;
     const referenceSnapshots = await this.projectChangeReferenceSnapshots(created.record.task_id, [{ from: sourcePath, to: destination }]);
     let moved = false;

@@ -43,7 +43,7 @@ it("opens the exact Home action and keeps update, chat, review, and deadline sco
   const scope={id:"parent",observedPath:task.taskFile.path,actionId:"second"};
   const plugin={
     app:{}, workspaceService:{getById:()=>task,subtaskFiles:vi.fn(()=>[]),patchActionDetails:vi.fn(async()=>{}),appendActionUpdate:vi.fn(async()=>{})},
-    openObjectiveChat:vi.fn(),openObjectiveFileReview:vi.fn(),releaseObjectiveChatHost:vi.fn(),refreshDashboard:vi.fn(),
+    openObjectiveChat:vi.fn(),openObjectiveFileReview:vi.fn(),releaseObjectiveChatHost:vi.fn(),refreshDashboard:vi.fn(),openActionPeoplePicker:vi.fn(),
   };
   const row=new Element();
   renderActionWorkspaceButton(row as never,task,action,plugin as unknown as FjgTaskManagerPlugin,true);
@@ -56,6 +56,8 @@ it("opens the exact Home action and keeps update, chat, review, and deadline sco
   expect(plugin.openObjectiveChat).toHaveBeenCalledWith(scope.id,scope.observedPath,expect.anything(),scope.actionId,expect.any(Function));
   body.find("Review Files").fire("click");
   expect(plugin.openObjectiveFileReview).toHaveBeenCalledWith(scope.id,scope.observedPath,"review",scope.actionId);
+  body.find("People: None").fire("click");
+  expect(plugin.openActionPeoplePicker).toHaveBeenCalledWith(scope.id,scope.observedPath,scope.actionId,expect.any(Function));
   const form=body.all().find(x=>x.tag==="form")!;
   form.all().filter(x=>x.attr.type==="date")[1].value="2026-12-15";
   form.fire("submit");

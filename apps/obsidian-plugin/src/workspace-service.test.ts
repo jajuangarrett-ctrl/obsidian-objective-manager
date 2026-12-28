@@ -2814,3 +2814,43 @@ it("bulk Status rolls back its history entry if the objective changes during the
   expect(await vault.read(live.taskFile as never)).toBe(original+"\nConcurrent edit");
   expect(await vault.read(live.updatesFile as never)).toBe(journal);
 });
+
+describe("Action People assignments and agenda publication",()=>{
+  it("changes only the exact action, persists through refresh and later edits, and exports independently of parent agenda selection",async()=>{
+    const {service,vault}=createService();
+    await vault.createFolder("05 People/Agenda Items");
+    await vault.create("05 People/Agenda Items/_roster.json",JSON.stringify({members:["Fixture Alex","Fixture Sam"]}));
+    await service.initialize();
+    const parent=await service.createTask({title:"Parent fixture",people:["Parent Person"],agendaSelected:false});
+    const id=parent.record.task_id;
+    const first=await service.addSubtask(id,"Same action title",{due:"2027-01-08",notes:"Keep notes"});
+    const second=await service.addSubtask(id,"Same action title");
+    const target={id,observedPath:parent.taskFile.path,actionId:second.id};
+    const snapshot=()=>JSON.parse((vault.getAbstractFileByPath("05 People/Agenda Items/_objectives.json") as InstanceType<typeof obsidianMock.MockTFile>).content);
+    const old=service.getById(id).record;
+    await service.changeActionPeople(target,[],["Fixture Alex"," fixture  alex ","Fixture Sam","Extra Person"]);
+    let saved=service.getById(id).record;
+    expect(saved.people).toEqual(old.people);
+    expect(saved.agenda_selected).toBe(false);
+    expect(saved.subtasks[0]).toEqual(old.subtasks[0]);
+    expect(saved.subtasks[1]).toMatchObject({id:second.id,people:["Fixture Alex","Fixture Sam","Extra Person"],attachment_folder:second.attachment_folder});
+    expect(service.peopleNames()).toContain("Extra Person");
+    expect(snapshot().objectives).toEqual([]);
+    expect(snapshot().actions).toEqual([{id:second.id,parentId:id,parentTitle:"Parent fixture",title:second.title,people:["Fixture Alex","Fixture Sam","Extra Person"],status:second.status,due:second.due,path:parent.taskFile.path}]);
+    await expect(service.changeActionPeople(target,[],["Stale picker"])).rejects.toThrow(/changed/i);
+    await service.refresh();
+    await service.patchActionDetails(target,saved.subtasks[1],{title:second.title,due:"2027-01-09",status:second.status,notes:"Updated independently",scheduled_for:"",delegated_to:"Legacy delegate"});
+    saved=service.getById(id).record;
+    expect(saved.subtasks[1]).toMatchObject({people:["Fixture Alex","Fixture Sam","Extra Person"],delegated_to:"Legacy delegate",due:"2027-01-09"});
+    expect(saved.subtasks[0].id).toBe(first.id);
+    await service.updateSubtask(id,second.id,{status:"completed"});expect(snapshot().actions).toEqual([]);
+    await service.updateSubtask(id,second.id,{status:"do-soon"});expect(snapshot().actions).toHaveLength(1);
+    await service.changeActionPeople(target,["Fixture Alex","Fixture Sam","Extra Person"],[]);
+    expect(service.getById(id).record.subtasks[1].people).toBeUndefined();
+    expect(service.getById(id).record.subtasks[1].delegated_to).toBe("Legacy delegate");
+    expect(snapshot().actions).toEqual([]);
+    await service.changeActionPeople(target,[],["Fixture Alex"]);
+    await service.changeStatus(id,"completed");expect(snapshot().actions).toEqual([]);
+    await expect(service.changeActionPeople(target,["Fixture Alex"],["Fixture Sam"])).rejects.toThrow(/read-only/i);
+  });
+});

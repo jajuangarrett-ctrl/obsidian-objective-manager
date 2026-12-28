@@ -432,6 +432,7 @@ export class FocusHome {
         await this.plugin.workspaceService.updateSubtask(id,action.id,{status:action.completed?"do-soon":"completed"});
       },{checklist:true,disabled:done});
       const title=renderActionWorkspaceButton(row,task,action,this.plugin,"title");
+      if(action.people?.length)title.createEl("small",{text:`People: ${action.people.join(", ")}`,cls:"fjg-focus-action-due"});
       const actionDay=planningDay(action.due);
       if(actionDay)title.createEl("small",{text:`${scheduled && actionDay < today ? "Past due" : "Due"} ${focusDayLabel(actionDay)}`,cls:"fjg-focus-action-due"});
       if (action.status !== "do-soon" && !action.completed) title.createEl("small",{text:statusLabel(action.status),cls:"fjg-focus-action-due"});

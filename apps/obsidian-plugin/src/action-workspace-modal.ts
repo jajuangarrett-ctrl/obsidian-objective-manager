@@ -19,6 +19,20 @@ export function renderActionWorkspaceButton(parent: HTMLElement, task: IndexedTa
   return open;
 }
 
+export function renderActionPeopleButton(parent: HTMLElement, task: IndexedTask, action: TaskSubtask,
+  plugin: FjgTaskManagerPlugin, done?:()=>void): HTMLButtonElement {
+  const label = (names?: string[]) => `People: ${(names || []).join(", ") || "None"}`;
+  const button=parent.createEl("button",{text:label(action.people),cls:"fjg-action-people",
+    attr:{type:"button", "aria-label":`Assign People for action: ${action.title}`,title:label(action.people)}});
+  button.disabled=task.archived || ["completed","archived"].includes(task.record.status) || Boolean(task.record.converted_to) || action.status==="archived";
+  button.addEventListener("click",()=>plugin.openActionPeoplePicker(task.record.task_id,task.taskFile.path,action.id,()=>{
+    const fresh=plugin.workspaceService.getById(task.record.task_id).record.subtasks.find(item=>item.id===action.id);
+    if (fresh) {button.textContent=label(fresh.people);button.title=label(fresh.people);}
+    done?.();
+  }));
+  return button;
+}
+
 export class ActionWorkspaceModal extends Modal {
   private closed = false;
   private saving = false;
@@ -89,6 +103,9 @@ export class ActionWorkspaceModal extends Modal {
     const when = label("When to work on it").createEl("input", { type: "date" }); when.value = action.scheduled_for ?? "";
     const due = label("Deadline").createEl("input", { type: "date" }); due.value = action.due;
     const owner = label("Delegated to").createEl("input", { type: "text", attr: { maxlength: "200", autocapitalize: "none" } }); owner.value = action.delegated_to ?? "";
+    const peopleField=fields.createDiv({cls:"fjg-action-people-field"});
+    peopleField.createEl("span",{text:"People"});
+    renderActionPeopleButton(peopleField,task,action,this.plugin);
     const notes = label("Notes").createEl("textarea", { attr: { rows: "3", autocapitalize: "none" } }); notes.value = action.notes;
     for (const field of [title, status, when, due, owner, notes]) field.disabled = locked;
     if (!locked) {

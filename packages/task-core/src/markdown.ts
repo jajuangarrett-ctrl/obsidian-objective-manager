@@ -266,6 +266,7 @@ function normalizeSubtasks(values: unknown): TaskRecord["subtasks"] {
       history: String(candidate.history || ""),
       ...(planningDay(candidate.scheduled_for) ? { scheduled_for: planningDay(candidate.scheduled_for) } : {}),
       ...(cleanInline(candidate.delegated_to) ? { delegated_to: cleanInline(candidate.delegated_to) } : {}),
+      ...(uniqueStrings(candidate.people).length ? { people: uniqueStrings(candidate.people) } : {}),
       source_task_id: cleanInline(candidate.source_task_id),
       attachment_folder: cleanInline(candidate.attachment_folder)
     }];

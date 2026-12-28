@@ -7,7 +7,7 @@ import { OBJECTIVE_CARD_VIEW } from "./src/objective-card-view-type";
 import { revealInFileFocus } from "./src/file-focus-integration";
 import { DeleteCapabilities, validDeleteProtocol } from "./src/delete-capability";
 import { DeleteObjectiveModal } from "./src/delete-objective-modal";
-import { PeopleModal } from "./src/people-modal";
+import { PeopleModal, ActionPeopleModal } from "./src/people-modal";
 import {
   Notice,
   normalizePath,
@@ -512,6 +512,10 @@ export default class FjgTaskManagerPlugin extends Plugin {
   }
 
   openPeoplePicker(taskId: string, done?:()=>void): void { new PeopleModal(this.app,this,taskId,done).open(); }
+  openActionPeoplePicker(taskId: string, observedPath: string, actionId: string, done?:()=>void): void {
+    try { new ActionPeopleModal(this.app,this,{id:taskId,observedPath,actionId},done).open(); }
+    catch(error) { new Notice(error instanceof Error ? error.message : String(error)); }
+  }
 
   openTaskProjectPicker(taskId: string): void {
     const task = this.workspaceService.getById(taskId);

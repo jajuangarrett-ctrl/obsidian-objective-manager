@@ -3011,3 +3011,10 @@ body.is-mobile .fjg-live-answer-modes button { min-height: 44px; touch-action: m
 .fjg-live-source-actions { display: flex; gap: 6px; align-items: start; }
 .fjg-live-search-results .fjg-live-source-actions > button:first-child { flex: 1 1 auto; min-width: 0; width: auto; overflow-wrap: anywhere; }
 .fjg-live-search-results .fjg-live-source-actions > button:nth-child(2) { flex: 0 0 auto; width: auto; }
+
+/* Action People uses the objective roster picker without crowding the form. */
+.fjg-action-people-field { display:grid; gap:.25rem; grid-column:1 / -1; min-width:0; }
+.fjg-action-people { white-space:normal; overflow-wrap:anywhere; max-width:100%; min-width:0; height:auto; }
+.fjg-action-people-field .fjg-action-people { justify-content:flex-start; text-align:start; min-height:34px; }
+.fjg-workspace-action:has(.fjg-action-people) { flex-wrap:wrap; }
+.is-mobile .fjg-action-people { min-height:44px; }

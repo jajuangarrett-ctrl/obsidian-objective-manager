@@ -1,6 +1,6 @@
 import { objectiveFileShortcutHint, openObjectiveFilesFromGesture } from "./file-focus-integration";
 import { renderRelatedCaptures } from "./related-captures";
-import { renderActionWorkspaceButton } from "./action-workspace-modal";
+import { renderActionWorkspaceButton, renderActionPeopleButton } from "./action-workspace-modal";
 import { renderChecklistOrderButton } from "./action-checklist-order";
 import { hiddenChecklistMessage, renderChecklistVisibilityToggles, visibleChecklistActions } from "./action-checklist-visibility";
 import { isConvertedOriginal } from "@fjg/task-core";
@@ -266,6 +266,7 @@ export class ObjectiveWorkspaceContent {
       check.checked = sub.completed;
       check.disabled = this.mobileOverview === "app" ? !canEditAppObjective(task) : task.archived;
       row.createSpan({ text: `${sub.title} · ${statusLabel(sub.status)}${sub.due ? ` · Due ${sub.due}` : ""}` });
+      renderActionPeopleButton(row,task,sub,this.plugin,()=>void this.render());
       renderActionWorkspaceButton(row, task, sub, this.plugin);
       check.addEventListener("change", async () => {
         check.disabled = true;

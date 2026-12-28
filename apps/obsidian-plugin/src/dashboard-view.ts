@@ -1,6 +1,6 @@
 import { objectiveFileShortcutHint, openObjectiveFilesFromGesture } from "./file-focus-integration";
 import { renderRelatedCaptures } from "./related-captures";
-import { renderActionWorkspaceButton } from "./action-workspace-modal";
+import { renderActionWorkspaceButton, renderActionPeopleButton } from "./action-workspace-modal";
 import { renderChecklistOrderButton } from "./action-checklist-order";
 import { hiddenChecklistMessage, actionProgressLabel, renderActionProgress, renderChecklistVisibilityToggles, visibleChecklistActions } from "./action-checklist-visibility";
 import { FocusHome } from "./focus-home";
@@ -1196,6 +1196,7 @@ export class TaskDashboardView extends ItemView {
         check.addEventListener("change", () => void run(() => service.updateSubtask(taskId, sub.id, { status: check.checked ? "completed" : "do-soon" })));
         line.createSpan({ text: sub.title, cls: sub.completed ? "fjg-subtask-done" : "fjg-subtask-title" });
         line.createSpan({ text: statusLabel(sub.status), cls: "fjg-task-static-meta" });
+        renderActionPeopleButton(line,task,sub,this.taskPlugin,()=>this.render());
         if (sub.due) line.createSpan({ text: `Due ${sub.due}`, cls: "fjg-task-static-meta" });
         const copy = line.createEl("button", { text: "Copy path", attr: { "aria-label": `Copy action folder path for ${sub.title}` } });
         copy.addEventListener("click", () => void run(async () => { await navigator.clipboard.writeText(taskFolderClipboardPath(await service.ensureSubtaskFolder(taskId, sub.id))); new Notice("Action folder path copied."); }));

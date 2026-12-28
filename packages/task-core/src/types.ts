@@ -27,6 +27,8 @@ export interface TaskSubtask {
   history: string;
   scheduled_for?: string;
   delegated_to?: string;
+  /** Per-action People assignments, independent of the parent objective. */
+  people?: string[];
   source_task_id: string;
   /** Relative to the parent's Files directory; survives relocation and rename. */
   attachment_folder: string;
