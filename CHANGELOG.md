@@ -1,3 +1,8 @@
+## 0.30.79
+
+- Add exact source-linked action creation and editing for Capture & Relate; preserve source anchors, action identity, People assignments and agenda synchronization.
+- Add Weekly Planner with open objectives and actions, unplanned and carry-forward lanes, seven day lanes, date picker, drag-to-plan and Clear When. Deadlines remain independent.
+
 ## 0.30.78
 
 - Assign People directly to individual actions using the same roster and multi-select as objectives. Action assignments are independent of the parent, preserve Delegated to and sync to Agenda Center while open. Assignment chips are available in action lists and details.

@@ -1,3 +1,5 @@
+import { actionSnapshot, exactCaptureLink, isOpenObjective, patchCaptureAction, sourceLinkedAction, type CaptureActionPatch, type CaptureActionSnapshot } from "./capture-action-bridge";
+import type { CaptureActionSource } from "./related-captures";
 import { isBulkStatus, patchBulkStatus, type SavedStatusChange, type StatusChange } from "./bulk-status";
 import { isObjectiveFileName, namedStem, objectiveFileName, taskArtifactPathParts, updateNamesForTask } from "./objective-file-names";
 import type { ObjectiveSelection } from "./objective-selection";
@@ -1363,6 +1365,58 @@ export class TaskWorkspaceService {
     await this.ensureFolder(`${this.relatedFilesPath(task)}/${folder}`);
     await this.writeSubtasks(taskId, (items) => [...items, sub]);
     return sub;
+  }
+
+  /** Return the action attached to this exact Markdown source within its canonical parent. */
+  async readCapturedAction(taskId: string, path: string, source: CaptureActionSource): Promise<CaptureActionSnapshot | null> {
+    const task = this.getById(taskId);
+    if (task.archived || task.taskFile.path !== path || !isOpenObjective(task.record)) throw Error("The linked objective moved, closed or is read-only.");
+    if (!await source.validate()) throw Error("The source changed. Reopen the capture.");
+    const current = parseTaskMarkdown(await this.app.vault.read(task.taskFile)).record;
+    if (task.taskFile.path !== path || current.task_id !== taskId || !isOpenObjective(current)) throw Error("The linked objective changed.");
+    const action = sourceLinkedAction(current, source);
+    return action ? actionSnapshot(path, taskId, action) : null;
+  }
+
+  /** Source-guarded record write: a single authoritative Markdown/YAML transaction. */
+  async saveCapturedAction(taskId: string, path: string, source: CaptureActionSource, patch: CaptureActionPatch,
+    expected: CaptureActionSnapshot | null): Promise<CaptureActionSnapshot> {
+    const task = this.getById(taskId), file = task.taskFile;
+    if (task.archived || file.path !== path || !isOpenObjective(task.record)) throw Error("The linked objective moved, closed or is read-only.");
+    if (!await source.validate()) throw Error("The source changed. Reopen the capture.");
+    let create: {id:string;attachmentFolder:string} | undefined;
+    if (expected === null) {
+      // Never silently duplicate an already-linked source into another objective.
+      const elsewhere = this.list({includeArchived:true}).some(t => t.record.task_id !== taskId &&
+        t.record.subtasks.some(a => exactCaptureLink(a.notes,source)));
+      if (elsewhere) throw Error("This capture already links to an action under another objective. Open its existing action.");
+      const title = (patch.title ?? source.title).trim();
+      const clean = sanitizeTitleForPath(title);
+      if (!title || [".",".."].includes(clean)) throw Error("Enter a descriptive action title.");
+      const base = "Subtasks/" + clean;
+      let folder = base, suffix = 2;
+      while (task.record.subtasks.some(a=>a.attachment_folder.toLowerCase()===folder.toLowerCase()) ||
+          await this.app.vault.adapter.stat(this.relatedFilesPath(task)+"/"+folder)) folder=`${base} (${suffix++})`;
+      create={id:createTaskId(),attachmentFolder:folder};
+    }
+    if (!await source.validate()) throw Error("The source changed. Reopen the capture.");
+    let written: TaskSubtask | undefined;
+    await this.app.vault.process(file, markdown => {
+      const current = this.getById(taskId);
+      if(current.taskFile!==file || current.archived || file.path!==path) throw Error("The linked objective moved, closed or is read-only.");
+      const result = patchCaptureAction(markdown, taskId, path, source, patch, expected, create, new Date().toISOString());
+      written=result.action;
+      return result.text;
+    });
+    await this.refresh();
+    if(!written)throw Error("Could not verify the saved action.");
+    const current = this.getById(taskId);
+    const saved = current.record.subtasks.find(a=>a.id===written!.id);
+    if(!saved || !exactCaptureLink(saved.notes,source))throw Error("The saved action changed. Reopen it; do not retry automatically.");
+    // The canonical record owns its attachment folder. A missing folder can be
+    // re-created by the usual attachment workflow; never repeat the note write.
+    if(create){try{await this.ensureSubtaskFolder(taskId,saved.id);}catch(error){console.warn("[FJG Objective Manager] Could not ready action attachment folder",error);}}
+    return actionSnapshot(path,taskId,saved);
   }
 
   async moveSubtask(taskId: string, id: string, direction: "up" | "down"): Promise<void> {

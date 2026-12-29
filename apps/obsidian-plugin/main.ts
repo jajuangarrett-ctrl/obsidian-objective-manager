@@ -1,3 +1,7 @@
+import { actionSnapshot, isOpenObjective, isOpenAction, type CaptureActionSnapshot, type CaptureActionPatch } from "./src/capture-action-bridge";
+import { personKey } from "./src/people-model";
+import { ActionWorkspaceModal } from "./src/action-workspace-modal";
+import { WeeklyPlannerView, WEEKLY_PLANNER_VIEW } from "./src/weekly-planner-view";
 import { ObjectiveAiUpdateService } from "./src/objective-ai-update";
 import { ObjectiveAiUpdateModal } from "./src/objective-ai-update-modal";
 import { ObjectiveFilesBrowser } from "./src/objective-files-browser";
@@ -101,6 +105,8 @@ export default class FjgTaskManagerPlugin extends Plugin {
       () => this.settings.openAiApiKey,
     );
 
+    this.registerView(WEEKLY_PLANNER_VIEW, leaf => new WeeklyPlannerView(leaf, this));
+    this.addCommand({ id: "open-weekly-planner", name: "Open Weekly Planner", callback: () => void this.openWeeklyPlannerV1() });
     this.registerView(TASK_DASHBOARD_VIEW, (leaf) => new TaskDashboardView(leaf, this));
     this.registerView(OBJECTIVES_APP_VIEW, (leaf) => new ObjectivesAppView(leaf, this));
     this.registerView(OBJECTIVE_CARD_VIEW, leaf => new ObjectiveCardView(leaf, this));
@@ -275,6 +281,7 @@ export default class FjgTaskManagerPlugin extends Plugin {
     if (this.refreshTimer !== null) window.clearTimeout(this.refreshTimer);
     if (this.gmailIntakeTimer !== null) window.clearTimeout(this.gmailIntakeTimer);
     await this.catalogServer.stop();
+    this.app.workspace.detachLeavesOfType(WEEKLY_PLANNER_VIEW);
     this.app.workspace.detachLeavesOfType(TASK_DASHBOARD_VIEW);
     this.app.workspace.detachLeavesOfType(OBJECTIVES_APP_VIEW);
     this.app.workspace.detachLeavesOfType(OBJECTIVE_CARD_VIEW);
@@ -840,7 +847,7 @@ export default class FjgTaskManagerPlugin extends Plugin {
     const taskId = this.resolveVoiceObjective(file);
     if (!taskId) throw new Error("This link is not an objective note.");
     const link = captureActionLink(source);
-    const key = `${taskId}:${source.blockId}`;
+    const key = source.blockId;
     const verify = () => {
       const task = this.workspaceService.getById(taskId);
       if (task.taskFile !== file || task.taskFile.path !== path || !canEditAppObjective(task) || task.record.status === "completed") {
@@ -860,12 +867,58 @@ export default class FjgTaskManagerPlugin extends Plugin {
         verify();
         if (!await source.validate()) throw new Error("The original bullet or objective link changed. Refresh the captures and try again.");
         verify();
-        await this.workspaceService.addSubtask(taskId, title, {
-          due, status, notes: notes.includes(link) ? notes : [notes.trim(), link].filter(Boolean).join("\n\n"),
-        });
+        await this.workspaceService.saveCapturedAction(taskId,path,source,{title,due,status,notes},null);
         this.refreshDashboard(); done(); new Notice("Action added. Original capture unchanged.");
       } finally { this.captureActionWrites.delete(key); }
     }, undefined, { title: source.title, source: link }).open();
+  }
+
+  async captureActionV2(path:string,source:CaptureActionSource):Promise<CaptureActionSnapshot|null> {
+    const file=this.app.vault.getAbstractFileByPath(path);
+    const id=file instanceof TFile ? this.resolveVoiceObjective(file) : undefined;
+    if(!id || !canEditAppObjective(this.workspaceService.getById(id))) throw Error("The linked objective is unavailable or read-only.");
+    return this.workspaceService.readCapturedAction(id,path,source);
+  }
+
+  async saveCaptureActionV2(path:string,source:CaptureActionSource,patch:CaptureActionPatch,expected:CaptureActionSnapshot|null):Promise<CaptureActionSnapshot> {
+    captureActionLink(source);
+    const file=this.app.vault.getAbstractFileByPath(path);
+    const id=file instanceof TFile ? this.resolveVoiceObjective(file) : undefined;
+    if(!id || !canEditAppObjective(this.workspaceService.getById(id))) throw Error("The linked objective is unavailable or read-only.");
+    const key=source.blockId;
+    if(this.captureActionWrites.has(key)) throw Error("An action from this capture is already being saved.");
+    this.captureActionWrites.add(key);
+    try{
+      const result=await this.workspaceService.saveCapturedAction(id,path,source,patch,expected);
+      this.refreshDashboard();
+      return result;
+    }finally{this.captureActionWrites.delete(key);}
+  }
+
+  relatedActionsV1(notePath:string):CaptureActionSnapshot[]{
+    const file=this.app.vault.getAbstractFileByPath(notePath);
+    if(!(file instanceof TFile) || file.path!==notePath || file.extension!=="md") return [];
+    const objective=this.resolveVoiceObjective(file);
+    const tasks=this.workspaceService.list().filter(t=>isOpenObjective(t.record) && !t.archived);
+    if(objective) return tasks.filter(t=>t.record.task_id===objective && t.taskFile===file).flatMap(t=>t.record.subtasks.filter(isOpenAction).map(a=>actionSnapshot(t.taskFile.path,t.record.task_id,a)));
+    // Person records must be actual unique notes under People, with exact roster identity.
+    if(!notePath.startsWith("05 People/") || notePath.startsWith("05 People/Agenda Items/"))return [];
+    const key=personKey(file.basename);
+    const roster=this.workspaceService.peopleNames().filter(name=>personKey(name)===key);
+    if(roster.length!==1 || this.app.vault.getMarkdownFiles().filter(f=>f.path.startsWith("05 People/") && !f.path.startsWith("05 People/Agenda Items/") && personKey(f.basename)===key).length!==1)return [];
+    return tasks.flatMap(t=>t.record.subtasks.filter(a=>isOpenAction(a)&&(a.people||[]).some(name=>personKey(name)===key)).map(a=>actionSnapshot(t.taskFile.path,t.record.task_id,a)));
+  }
+
+  openCaptureActionV1(taskId:string,actionId:string):void {
+    const task=this.workspaceService.getById(taskId);
+    if(task.record.subtasks.filter(a=>a.id===actionId).length!==1)throw Error("The action moved or no longer exists.");
+    new ActionWorkspaceModal(this.app,this,taskId,task.taskFile.path,actionId).open();
+  }
+
+  async openWeeklyPlannerV1():Promise<void>{
+    let leaf=this.app.workspace.getLeavesOfType(WEEKLY_PLANNER_VIEW)[0];
+    if(!leaf){leaf=this.app.workspace.getLeaf("tab");await leaf.setViewState({type:WEEKLY_PLANNER_VIEW,active:true});}
+    await this.app.workspace.revealLeaf(leaf);
   }
 
   /** Read-only navigation bridge for the global Talk to Vault plugin. */
@@ -1242,6 +1295,7 @@ export default class FjgTaskManagerPlugin extends Plugin {
   }
 
   refreshDashboard(): void {
+    for(const leaf of this.app.workspace.getLeavesOfType(WEEKLY_PLANNER_VIEW)) if(leaf.view instanceof WeeklyPlannerView)leaf.view.render();
     for (const leaf of this.app.workspace.getLeavesOfType(OBJECTIVE_CARD_VIEW)) {
       if (leaf.view instanceof ObjectiveCardView) leaf.view.refresh();
     }

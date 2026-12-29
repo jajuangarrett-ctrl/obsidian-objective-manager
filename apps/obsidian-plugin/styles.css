@@ -3018,3 +3018,18 @@ body.is-mobile .fjg-live-answer-modes button { min-height: 44px; touch-action: m
 .fjg-action-people-field .fjg-action-people { justify-content:flex-start; text-align:start; min-height:34px; }
 .fjg-workspace-action:has(.fjg-action-people) { flex-wrap:wrap; }
 .is-mobile .fjg-action-people { min-height:44px; }
+
+/* Weekly planning: independent canonical When lanes, adaptable to tablet/phone. */
+.fjg-weekly-planner { padding: 12px; overflow:auto; color:var(--text-normal); }
+.fjg-weekly-planner h2 { margin: 0 0 6px; }
+.fjg-planner-description { font-size:var(--font-ui-small);color:var(--text-muted);margin:4px 0; }
+.fjg-planner-header { display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0; }
+.fjg-planner-board { display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;align-items:start; }
+.fjg-planner-lane { min-width:0;padding:9px;border:1px solid var(--background-modifier-border);border-radius:10px;background:var(--background-secondary); }
+.fjg-planner-lane h3 { font-size:var(--font-ui-medium);margin:2px 0 10px; }
+.fjg-planner-lane.is-drop-target { outline:2px solid var(--interactive-accent); }
+.fjg-planner-card { margin:6px 0;padding:10px;border:1px solid var(--background-modifier-border);border-radius:8px;background:var(--background-primary);overflow-wrap:anywhere; }
+.fjg-planner-card strong { font-size:var(--font-ui-medium); }
+.fjg-planner-actions { display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;align-items:center; }
+.fjg-planner-actions input { max-width:100%;min-width:0; }
+.fjg-planner-overdue { color:var(--text-error); }

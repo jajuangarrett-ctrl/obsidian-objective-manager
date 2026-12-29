@@ -2854,3 +2854,62 @@ describe("Action People assignments and agenda publication",()=>{
     await expect(service.changeActionPeople(target,["Fixture Alex"],["Fixture Sam"])).rejects.toThrow(/read-only/i);
   });
 });
+
+describe("Capture & Relate canonical bridge",()=>{
+  it("creates and updates one source-linked action, refreshes agenda, preserves notes and deadlines when planning",async()=>{
+    const {service,vault}=createService();
+    await service.initialize();
+    await vault.createFolder("05 People"); await vault.createFolder("05 People/Agenda Items");
+    const task=await service.createTask({title:"Fixture objective",due:"2027-02-20"});
+    const other=await service.createTask({title:"Other objective"});
+    const id=task.record.task_id,path=task.taskFile.path;
+    const source={sourcePath:"00 Inbox/Fixture capture.md",blockId:"fixture-source",title:"Captured idea",validate:async()=>true};
+    expect(await service.readCapturedAction(id,path,source)).toBeNull();
+    const created=await service.saveCapturedAction(id,path,source,{title:"Follow up",due:"2027-02-01",when:"2027-01-05",people:["Fixture Person"],notes:"Useful note"},null);
+    expect(created).toMatchObject({taskId:id,objectivePath:path,title:"Follow up",due:"2027-02-01",when:"2027-01-05",people:["Fixture Person"],notes:"Useful note\n\n[[00 Inbox/Fixture capture.md#^fixture-source]]"});
+    expect(await service.readCapturedAction(id,path,source)).toEqual(created);
+    await expect(service.saveCapturedAction(id,path,source,{title:"Duplicate"},null)).rejects.toThrow();
+    await expect(service.saveCapturedAction(other.record.task_id,other.taskFile.path,source,{title:"Duplicate"},null)).rejects.toThrow();
+    expect(await vault.adapter.stat(service.subtaskFolder(id,created.actionId))).toEqual({type:"folder"});
+    await vault.process(task.taskFile as never,text=>text.replace("    history:", "    extra_fixture: keep # preserve\n    history:"));
+    const updated=await service.saveCapturedAction(id,path,source,{title:"Updated",status:"waiting",notes:"New note",people:["New Person"]},created);
+    expect(updated).toMatchObject({actionId:created.actionId,title:"Updated",status:"waiting",when:"2027-01-05",due:"2027-02-01",people:["New Person"]});
+    expect(updated.notes).toContain("[[00 Inbox/Fixture capture.md#^fixture-source]]");
+    expect(await vault.read(task.taskFile as never)).toContain("extra_fixture: keep # preserve");
+    await expect(service.saveCapturedAction(id,path,source,{title:"Stale edit"},created)).rejects.toThrow(/changed/);
+    await expect(service.saveCapturedAction(id,path,{...source,validate:async()=>false},{title:"Invalid edit"},updated)).rejects.toThrow(/source changed/);
+    await expect(service.readCapturedAction(id,path,{...source,sourcePath:"Other.md"})).rejects.toThrow(/ambiguous|moved/);
+    const agenda=vault.getAbstractFileByPath("05 People/Agenda Items/_objectives.json");
+    expect(await vault.read(agenda as never)).toContain("New Person");
+    const result=await service.bulkChangePlanningDays([{taskId:id,path,actionId:updated.actionId,title:updated.title,prior:updated.when,day:"2027-01-08"}]);
+    expect(result.changed).toHaveLength(1);
+    const planned=await service.readCapturedAction(id,path,source);
+    expect(planned).toMatchObject({when:"2027-01-08",due:"2027-02-01",actionId:created.actionId});
+    expect(service.getById(id).record.due).toBe("2027-02-20");
+    expect(service.getById(id).record.subtasks).toHaveLength(1);
+  });
+});
+
+describe("Weekly planner",()=>{
+ it("groups open canonical objectives and actions, excluding completed actions, and clears only When",async()=>{
+   const {service}=createService();await service.initialize();
+   const obj=await service.createTask({title:"Open objective",due:"2027-01-31"});
+   const id=obj.record.task_id;
+   const a=await service.addSubtask(id,"Due later",{due:"2027-01-15"});
+   await service.addSubtask(id,"Completed",{status:"completed"});
+   await service.createTask({title:"Closed",status:"completed"});
+   const {plannerCards,groupPlanner,weekDays}=await import("./weekly-planner-model");
+   const days=weekDays(new Date(2027,0,6,12));
+   expect(days).toEqual(["2027-01-04","2027-01-05","2027-01-06","2027-01-07","2027-01-08","2027-01-09","2027-01-10"]);
+   let cards=plannerCards(service.list());
+   expect(cards).toHaveLength(2);
+   let group=groupPlanner(cards,days);expect(group.unplanned).toHaveLength(2);
+   const item=group.unplanned.find(c=>c.target.actionId===a.id)!;
+   await service.bulkChangePlanningDays([{...item.target,day:days[2]}]);
+   cards=plannerCards(service.list());group=groupPlanner(cards,days);
+   expect(group.days[2].cards[0]).toMatchObject({kind:"Action",due:"2027-01-15"});
+   await service.bulkChangePlanningDays([{...group.days[2].cards[0].target,day:""}]);
+   group=groupPlanner(plannerCards(service.list()),days);
+   expect(group.unplanned.find(c=>c.target.actionId===a.id)).toMatchObject({due:"2027-01-15"});
+ });
+});
