@@ -34,7 +34,8 @@ export class WeeklyPlannerView extends ItemView {
     const board=root.createDiv({cls:"fjg-planner-board"});
     const lane=(parent:HTMLElement,title:string,items:PlannerCard[],day?:string)=>{
       const col=parent.createDiv({cls:"fjg-planner-lane"});
-      col.createEl("h3",{text:title+" · "+items.length});
+      const total=items.reduce((sum,c)=>sum+(c.minutes||0),0);
+      col.createEl("h3",{text:title+" · "+items.length+(total?" · "+total+" min":"")});
       if(day!==undefined){
         col.addEventListener("dragover",e=>{if(this.drag&&!this.saving){e.preventDefault();e.dataTransfer!.dropEffect="move";col.addClass("is-drop-target");}});
         col.addEventListener("dragleave",()=>col.removeClass("is-drop-target"));
@@ -47,6 +48,7 @@ export class WeeklyPlannerView extends ItemView {
         el.addEventListener("dragend",()=>{this.drag=null;});
         el.createEl("strong",{text:card.target.title});
         el.createDiv({text:[card.kind,card.parent,statusLabel(card.status)].filter(Boolean).join(" · "),cls:"fjg-planner-description"});
+        if(card.minutes!==undefined)el.createDiv({text:"Estimate: "+card.minutes+" min"});
         if(card.people.length)el.createDiv({text:"People: "+card.people.join(", ")});
         el.createDiv({text:"Due: "+(card.due||"None"),cls:card.due && card.due<localDay(new Date())?"fjg-planner-overdue":""});
         const actions=el.createDiv({cls:"fjg-planner-actions"});

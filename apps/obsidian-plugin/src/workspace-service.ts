@@ -1,3 +1,4 @@
+import { validateEstimatedMinutes } from "@fjg/task-core";
 import { actionSnapshot, exactCaptureLink, isOpenObjective, patchCaptureAction, sourceLinkedAction, type CaptureActionPatch, type CaptureActionSnapshot } from "./capture-action-bridge";
 import type { CaptureActionSource } from "./related-captures";
 import { isBulkStatus, patchBulkStatus, type SavedStatusChange, type StatusChange } from "./bulk-status";
@@ -1481,10 +1482,10 @@ export class TaskWorkspaceService {
   }
 
   async patchActionDetails(target: ReviewTarget, original: TaskSubtask,
-    fields: Pick<TaskSubtask, "title" | "status" | "due" | "notes" | "scheduled_for" | "delegated_to">): Promise<void> {
+    fields: Pick<TaskSubtask, "title" | "status" | "due" | "notes" | "scheduled_for" | "delegated_to" | "estimated_minutes">): Promise<void> {
     const title = fields.title.trim();
     if (!title || !isRecognizedTaskStatus(fields.status)) throw Error("Enter a title and a valid action status.");
-    const patch = { ...fields, title, due: validatePlanningDay(fields.due),
+    const patch = { ...fields, ...(Object.prototype.hasOwnProperty.call(fields,"estimated_minutes")?{estimated_minutes:validateEstimatedMinutes(fields.estimated_minutes)}:{}), title, due: validatePlanningDay(fields.due),
       scheduled_for: validatePlanningDay(fields.scheduled_for ?? ""), delegated_to: fields.delegated_to?.trim().replace(/[\r\n]+/g, " ") || "" };
     await this.processActionDetails(target, action => {
       const changes: Partial<typeof patch> = {};
@@ -1498,6 +1499,7 @@ export class TaskWorkspaceService {
       const next: TaskSubtask = { ...action, ...changes };
       if (!next.scheduled_for) delete next.scheduled_for;
       if (!next.delegated_to) delete next.delegated_to;
+      if(next.estimated_minutes===undefined)delete next.estimated_minutes;
       next.completed = next.status === "completed";
       return next;
     });

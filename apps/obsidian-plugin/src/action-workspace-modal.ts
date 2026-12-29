@@ -102,12 +102,13 @@ export class ActionWorkspaceModal extends Modal {
     status.value = action.status;
     const when = label("When to work on it").createEl("input", { type: "date" }); when.value = action.scheduled_for ?? "";
     const due = label("Deadline").createEl("input", { type: "date" }); due.value = action.due;
+    const estimate=label("Estimated minutes").createEl("input",{type:"number",attr:{min:"1",max:"1440",step:"1",placeholder:"Optional"}}); estimate.value=action.estimated_minutes===undefined?"":String(action.estimated_minutes);
     const owner = label("Delegated to").createEl("input", { type: "text", attr: { maxlength: "200", autocapitalize: "none" } }); owner.value = action.delegated_to ?? "";
     const peopleField=fields.createDiv({cls:"fjg-action-people-field"});
     peopleField.createEl("span",{text:"People"});
     renderActionPeopleButton(peopleField,task,action,this.plugin);
     const notes = label("Notes").createEl("textarea", { attr: { rows: "3", autocapitalize: "none" } }); notes.value = action.notes;
-    for (const field of [title, status, when, due, owner, notes]) field.disabled = locked;
+    for (const field of [title, status, when, due, owner, notes, estimate]) field.disabled = locked;
     if (!locked) {
       fields.createEl("button", { text: "Save action", cls: "mod-cta", attr: { type: "submit" } });
       fields.addEventListener("submit", event => {
@@ -115,7 +116,7 @@ export class ActionWorkspaceModal extends Modal {
         void this.run(async () => {
           this.current(true);
           await service.patchActionDetails(target, action, { title: title.value, status: status.value as TaskSubtask["status"],
-            scheduled_for: when.value, due: due.value, delegated_to: owner.value, notes: notes.value });
+            scheduled_for: when.value, due: due.value, delegated_to: owner.value, notes: notes.value, estimated_minutes:estimate.value===""?undefined:Number(estimate.value) });
           new Notice("Action saved.");
         }, true);
       });

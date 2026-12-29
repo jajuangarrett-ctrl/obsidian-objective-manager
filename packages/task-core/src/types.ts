@@ -27,6 +27,8 @@ export interface TaskSubtask {
   history: string;
   scheduled_for?: string;
   delegated_to?: string;
+  /** Optional planning estimate; minutes are independent of due and When. */
+  estimated_minutes?: number;
   /** Per-action People assignments, independent of the parent objective. */
   people?: string[];
   source_task_id: string;

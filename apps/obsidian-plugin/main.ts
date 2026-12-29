@@ -895,6 +895,8 @@ export default class FjgTaskManagerPlugin extends Plugin {
     }finally{this.captureActionWrites.delete(key);}
   }
 
+  capturePeopleV1():string[]{ return this.workspaceService.peopleNames(); }
+
   relatedActionsV1(notePath:string):CaptureActionSnapshot[]{
     const file=this.app.vault.getAbstractFileByPath(notePath);
     if(!(file instanceof TFile) || file.path!==notePath || file.extension!=="md") return [];

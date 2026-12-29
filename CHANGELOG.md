@@ -1,3 +1,7 @@
+## 0.30.80
+
+- Optional action estimated minutes in the canonical Action details form, Capture & Relate bridge and Weekly Planner cards/lane totals. Existing records do not need migration.
+
 ## 0.30.79
 
 - Add exact source-linked action creation and editing for Capture & Relate; preserve source anchors, action identity, People assignments and agenda synchronization.

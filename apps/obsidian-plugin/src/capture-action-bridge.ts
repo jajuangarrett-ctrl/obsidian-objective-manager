@@ -1,5 +1,5 @@
 import YAML from "yaml";
-import { TASK_STATUSES, parseTaskMarkdown, validatePlanningDay, isConvertedOriginal, type TaskStatus, type TaskSubtask, type TaskRecord } from "@fjg/task-core";
+import { TASK_STATUSES, parseTaskMarkdown, validatePlanningDay, validateEstimatedMinutes, isConvertedOriginal, type TaskStatus, type TaskSubtask, type TaskRecord } from "@fjg/task-core";
 import { normalizePeople } from "./people-model";
 import { captureActionLink, hasCaptureActionLink, type CaptureActionSource } from "./related-captures";
 
@@ -13,6 +13,7 @@ export interface CaptureActionSnapshot {
   due: string;
   people: string[];
   notes: string;
+  minutes?: number;
 }
 export interface CaptureActionPatch {
   title?: string;
@@ -21,10 +22,11 @@ export interface CaptureActionPatch {
   due?: string;
   people?: string[];
   notes?: string;
+  minutes?: number|null;
 }
 export function actionSnapshot(path: string, taskId: string, action: TaskSubtask): CaptureActionSnapshot {
   return { objectivePath:path, taskId, actionId:action.id, title:action.title, status:action.status,
-    when:action.scheduled_for || "", due:action.due || "", people:normalizePeople(action.people || []), notes:action.notes || "" };
+    when:action.scheduled_for || "", due:action.due || "", people:normalizePeople(action.people || []), notes:action.notes || "", ...(action.estimated_minutes!==undefined?{minutes:action.estimated_minutes}:{}) };
 }
 export const isOpenObjective = (r: TaskRecord) => !r.__fjgSourceArchived && !isConvertedOriginal(r) && !["completed","archived"].includes(r.status);
 export const isOpenAction = (a: TaskSubtask) => !a.completed && !["completed","archived"].includes(a.status);
@@ -44,11 +46,11 @@ export function sourceLinkedAction(record:TaskRecord, source:CaptureActionSource
   return matches[0] || null;
 }
 function sameSnapshot(actual:CaptureActionSnapshot,expected:CaptureActionSnapshot):boolean {
-  return (Object.keys(actual) as (keyof CaptureActionSnapshot)[]).every(key=>JSON.stringify(actual[key])===JSON.stringify(expected[key]));
+  return ([...new Set([...Object.keys(actual),...Object.keys(expected)])] as (keyof CaptureActionSnapshot)[]).every(key=>JSON.stringify(actual[key])===JSON.stringify(expected[key]));
 }
 const stale = () => Error("This action or objective changed. Reopen the capture before saving.");
 function checkedPatch(patch:CaptureActionPatch, source:CaptureActionSource, existing:TaskSubtask|null): Partial<TaskSubtask> {
-  if (!patch || typeof patch !== "object" || Object.keys(patch).some(k=>!["title","status","when","due","people","notes"].includes(k))) throw Error("Invalid action fields.");
+  if (!patch || typeof patch !== "object" || Object.keys(patch).some(k=>!["title","status","when","due","people","notes","minutes"].includes(k))) throw Error("Invalid action fields.");
   const title = patch.title ?? existing?.title ?? source.title;
   if (typeof title !== "string" || !title.trim() || title.length > 150 || /[\r\n]/.test(title)) throw Error("Enter an action title up to 150 characters.");
   const status = patch.status ?? existing?.status ?? "do-soon";
@@ -60,7 +62,8 @@ function checkedPatch(patch:CaptureActionPatch, source:CaptureActionSource, exis
   let notes = patch.notes ?? existing?.notes ?? "";
   if (typeof notes !== "string" || notes.length > 32000) throw Error("Enter action notes up to 32,000 characters.");
   if (!exactCaptureLink(notes, source)) notes = [notes.trim(), captureActionLink(source)].filter(Boolean).join("\n\n");
-  return {title:title.trim(),status,completed:status==="completed",scheduled_for:when,due,people:normalizePeople(people),notes};
+  const estimated_minutes=validateEstimatedMinutes(patch.minutes===undefined ? existing?.estimated_minutes : patch.minutes);
+  return {title:title.trim(),status,completed:status==="completed",scheduled_for:when,due,people:normalizePeople(people),notes,estimated_minutes};
 }
 export function prepareCaptureAction(record:TaskRecord,path:string,source:CaptureActionSource,patch:CaptureActionPatch,expected:CaptureActionSnapshot|null,create?:{id:string;attachmentFolder:string}):TaskSubtask {
   if (!isOpenObjective(record) || expected === undefined) throw stale();
@@ -92,6 +95,7 @@ export function patchCaptureAction(markdown:string, taskId:string,path:string,so
     const clean={...action};
     if(!clean.scheduled_for)delete clean.scheduled_for;
     if(!clean.people?.length)delete clean.people;
+    if(clean.estimated_minutes===undefined)delete clean.estimated_minutes;
     seq.flow=false;
     const added=doc.createNode(clean);
     if(YAML.isMap(added))added.flow=false;
@@ -100,9 +104,9 @@ export function patchCaptureAction(markdown:string, taskId:string,path:string,so
     const idx=record.subtasks.findIndex(a=>a.id===action.id), node=seq.items[idx];
     if(!YAML.isMap(node)||node.get("id")!==action.id)throw stale();
     // Only canonical editable fields, never unknown custom fields/history.
-    for(const name of ["title","status","completed","due","notes","scheduled_for","people"] as const){
+    for(const name of ["title","status","completed","due","notes","scheduled_for","people","estimated_minutes"] as const){
       const value=action[name];
-      if((name==="scheduled_for"&&!value)||(name==="people"&&!(value as string[]).length))node.delete(name);
+      if((name==="estimated_minutes"&&value===undefined)||(name==="scheduled_for"&&!value)||(name==="people"&&!(value as string[]).length))node.delete(name);
       else node.set(name,value);
     }
   }

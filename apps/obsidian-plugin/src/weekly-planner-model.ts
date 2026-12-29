@@ -4,7 +4,7 @@ import { whenTarget, type WhenTarget } from "./bulk-when";
 import type { TaskStatus } from "@fjg/task-core";
 
 export interface PlannerCard {
-  target:WhenTarget; due:string; status:TaskStatus; people:string[]; parent:string; kind:"Objective"|"Action";
+  target:WhenTarget; due:string; status:TaskStatus; people:string[]; parent:string; minutes?:number; kind:"Objective"|"Action";
 }
 export const localDay=(date:Date)=>[date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");
 export function moveDay(date:Date,days:number):Date{const result=new Date(date);result.setDate(result.getDate()+days);return result;}
@@ -14,7 +14,7 @@ export function plannerCards(tasks:readonly IndexedTask[]):PlannerCard[]{
   return tasks.filter(t=>!t.archived&&isOpenObjective(t.record)).flatMap(t=>{
     const r=t.record;
     return [{target:whenTarget(t),due:r.due||"",status:r.status,people:r.people||[],parent:r.project,kind:"Objective" as const},
-      ...r.subtasks.filter(isOpenAction).map(a=>({target:whenTarget(t,a),due:a.due||"",status:a.status,people:a.people||[],parent:r.title,kind:"Action" as const}))];
+      ...r.subtasks.filter(isOpenAction).map(a=>({target:whenTarget(t,a),due:a.due||"",status:a.status,people:a.people||[],parent:r.title,minutes:a.estimated_minutes,kind:"Action" as const}))];
   }).sort((a,b)=>(a.due||"9999").localeCompare(b.due||"9999")||a.target.title.localeCompare(b.target.title));
 }
 export function groupPlanner(cards:readonly PlannerCard[], days:readonly string[]){

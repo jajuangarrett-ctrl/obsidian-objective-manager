@@ -244,6 +244,17 @@ function normalizeRecord(record: TaskRecord): TaskRecord {
   return normalized;
 }
 
+export const MAX_ESTIMATED_MINUTES=1440;
+export function estimatedMinutes(value:unknown):number|undefined {
+  return typeof value==="number" && Number.isInteger(value) && value>0 && value<=MAX_ESTIMATED_MINUTES ? value : undefined;
+}
+export function validateEstimatedMinutes(value:unknown):number|undefined {
+  if(value===undefined || value===null || value==="") return undefined;
+  const minutes=estimatedMinutes(value);
+  if(minutes===undefined)throw Error("Enter a whole number of minutes from 1 to 1,440.");
+  return minutes;
+}
+
 function normalizeSubtasks(values: unknown): TaskRecord["subtasks"] {
   if (values === undefined || values === null) return [];
   if (!Array.isArray(values)) throw new Error("Subtasks must be a list.");
@@ -264,6 +275,7 @@ function normalizeSubtasks(values: unknown): TaskRecord["subtasks"] {
       due: cleanDate(candidate.due),
       notes: String(candidate.notes || ""),
       history: String(candidate.history || ""),
+      ...(estimatedMinutes(candidate.estimated_minutes) ? { estimated_minutes: estimatedMinutes(candidate.estimated_minutes) } : {}),
       ...(planningDay(candidate.scheduled_for) ? { scheduled_for: planningDay(candidate.scheduled_for) } : {}),
       ...(cleanInline(candidate.delegated_to) ? { delegated_to: cleanInline(candidate.delegated_to) } : {}),
       ...(uniqueStrings(candidate.people).length ? { people: uniqueStrings(candidate.people) } : {}),
