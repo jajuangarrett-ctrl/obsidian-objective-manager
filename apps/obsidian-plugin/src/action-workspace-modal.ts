@@ -36,7 +36,7 @@ export function renderActionPeopleButton(parent: HTMLElement, task: IndexedTask,
 export class ActionWorkspaceModal extends Modal {
   private closed = false;
   private saving = false;
-  constructor(app: App, private plugin: FjgTaskManagerPlugin, private parentId: string, private observedPath: string, private actionId: string) { super(app); }
+  constructor(app: App, private plugin: FjgTaskManagerPlugin, private parentId: string, private observedPath: string, private actionId: string, private readonly onClosed?: () => void) { super(app); }
 
   onOpen(): void {
     this.modalEl.addClass("fjg-action-workspace", "fjg-objective-workspace-shell");
@@ -47,6 +47,7 @@ export class ActionWorkspaceModal extends Modal {
     this.closed = true;
     this.plugin.releaseObjectiveChatHost(this.modalEl);
     this.contentEl.empty();
+    this.onClosed?.();
   }
 
   private current(edit = false) {

@@ -536,36 +536,36 @@ export default class FjgTaskManagerPlugin extends Plugin {
     ).open();
   }
 
-  openTaskDueDateModal(taskId: string): void {
+  openTaskDueDateModal(taskId: string, done?: () => void): void {
     const task = this.workspaceService.getById(taskId);
     new TaskDueDateModal(
       this.app,
       task.record.title,
       task.record.due,
-      async (dueDate) => this.changeDueDate(taskId, dueDate)
+      async (dueDate) => { await this.changeDueDate(taskId, dueDate); done?.(); }
     ).open();
   }
 
-  openTaskWhenDateModal(taskId: string): void {
+  openTaskWhenDateModal(taskId: string, done?: () => void): void {
     try {
       const task = this.workspaceService.getById(taskId);
       const prior = task.record.scheduled_for || "";
       const path = task.taskFile.path;
       new TaskDueDateModal(this.app, task.record.title, prior, async (day) => {
         await this.workspaceService.changePlanningDay(taskId, day, path, prior);
-        this.refreshDashboard();
+        this.refreshDashboard(); done?.();
       }, "When date").open();
     } catch (error) {
       new Notice(error instanceof Error ? error.message : String(error));
     }
   }
 
-  openRenameTaskModal(taskId: string): void {
+  openRenameTaskModal(taskId: string, done?: () => void): void {
     const task = this.workspaceService.getById(taskId);
     new RenameTaskModal(this.app, task.record.title, async (nextTitle) => {
       const renamed = await this.workspaceService.renameTask(taskId, nextTitle);
       new Notice(`Objective renamed to ${renamed.record.title}.`);
-      this.refreshDashboard();
+      this.refreshDashboard(); done?.();
     }).open();
   }
 
@@ -578,33 +578,33 @@ export default class FjgTaskManagerPlugin extends Plugin {
     return this.deleteCapabilities.issue(entries.map(entry=>entry.task_id),this.app.vault.getName(),labels).prompt;
   }
 
-  async openDeleteObjectiveModal(taskId: string): Promise<void> {
+  async openDeleteObjectiveModal(taskId: string, done?: () => void): Promise<void> {
     try {
       const preview = await this.workspaceService.previewDelete(taskId);
       new DeleteObjectiveModal(this.app, preview, async confirmation => {
         const recovery = await this.workspaceService.deleteObjective(preview, confirmation);
         new Notice(`Objective moved to recoverable vault Trash: ${recovery}`, 12000);
-        this.refreshDashboard();
+        this.refreshDashboard(); done?.();
       }).open();
     } catch(error) { new Notice(error instanceof Error ? error.message : String(error), 10000); }
   }
 
-  openArchiveTaskModal(taskId: string): void {
+  openArchiveTaskModal(taskId: string, done?: () => void): void {
     const task = this.workspaceService.getById(taskId);
     if (task.archived || task.record.status === "archived") return;
     new ArchiveTaskModal(this.app, task.record.title, async () => {
-      await this.changeStatus(taskId, "archived");
+      await this.changeStatus(taskId, "archived"); done?.();
     }).open();
   }
 
-  openTaskRelocationModal(taskId: string): void {
+  openTaskRelocationModal(taskId: string, done?: () => void): void {
     const task = this.workspaceService.getById(taskId);
     new TaskRelocationModal(
       this.app,
       task.record.title,
       this.workspaceService.relocationLocationForTask(taskId),
       this.workspaceService.listRelocationDestinations(),
-      async (destination) => this.relocateTask(taskId, destination)
+      async (destination) => { await this.relocateTask(taskId, destination); done?.(); }
     ).open();
   }
 
@@ -733,7 +733,7 @@ export default class FjgTaskManagerPlugin extends Plugin {
     this.refreshDashboard();
   }
 
-  openUpdateModal(taskId: string, options?: { appView: true }): void {
+  openUpdateModal(taskId: string, options?: { appView: true }, done?: () => void): void {
     const task = this.workspaceService.getById(taskId);
     const observedPath = task.taskFile.path;
     const guard = () => {
@@ -746,7 +746,7 @@ export default class FjgTaskManagerPlugin extends Plugin {
       guard();
       await this.workspaceService.appendUpdate(taskId, { actor: "Franklin", text, type: "update" });
       new Notice(`Objective updated: ${task.record.title}`);
-      this.refreshDashboard();
+      this.refreshDashboard(); done?.();
     }, () => {
       guard();
       const target = { id: taskId, observedPath };
@@ -760,7 +760,7 @@ export default class FjgTaskManagerPlugin extends Plugin {
           actor: "Franklin (AI-assisted)", text, type: "update", requestId: draft.id,
           relatedFiles: draft.sources.map(path => folder + "/" + path).filter(path => !/[\[\]#|<>\r\n]/.test(path)),
         });
-        this.refreshDashboard();
+        this.refreshDashboard(); done?.();
       }).open();
     }).open();
   }
@@ -818,6 +818,20 @@ export default class FjgTaskManagerPlugin extends Plugin {
 
   openObjectiveWorkspace(taskId: string, folder = false, actions = false): void {
     new ObjectiveWorkspaceModal(this.app, this, taskId, folder, actions).open();
+  }
+
+  /** Exact canonical route for saved folder homepages; never opens a markdown leaf. */
+  openHomepageObjectiveV1(taskId: string, observedPath: string, onClosed?: () => void): void {
+    const task = this.workspaceService.getById(taskId);
+    if (task.taskFile.path !== observedPath) throw Error("The objective moved. Refresh the homepage and try again.");
+    new ObjectiveWorkspaceModal(this.app, this, taskId, false, false, onClosed).open();
+  }
+
+  openHomepageActionV1(taskId: string, observedPath: string, actionId: string, onClosed?: () => void): void {
+    const task = this.workspaceService.getById(taskId);
+    if (task.taskFile.path !== observedPath || task.record.subtasks.filter(a => a.id === actionId).length !== 1)
+      throw Error("The objective or action moved. Refresh the homepage and try again.");
+    new ActionWorkspaceModal(this.app, this, taskId, observedPath, actionId, onClosed).open();
   }
 
   openObjectiveActionModal(taskId: string, done: () => void = () => {}, options?: { appView: true }): void {
@@ -957,7 +971,7 @@ export default class FjgTaskManagerPlugin extends Plugin {
     await this.app.workspace.getLeaf("tab").openFile(task.updatesFile);
   }
 
-  openTaskFileModal(taskId: string): void {
+  openTaskFileModal(taskId: string, done?: () => void): void {
     const task = this.workspaceService.getById(taskId);
     new TaskFileModal(
       this.app,
@@ -966,12 +980,12 @@ export default class FjgTaskManagerPlugin extends Plugin {
         const file = await this.workspaceService.createRelatedNote(taskId, title, body);
         await this.app.workspace.getLeaf("tab").openFile(file);
         new Notice(`Note added to ${task.record.title}.`);
-        this.refreshDashboard();
+        this.refreshDashboard(); done?.();
       },
       async (files) => {
         const created = await this.workspaceService.importRelatedFiles(taskId, files);
         new Notice(`${created.length} ${created.length === 1 ? "file" : "files"} added to ${task.record.title}.`);
-        this.refreshDashboard();
+        this.refreshDashboard(); done?.();
       }
     ).open();
   }

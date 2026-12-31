@@ -1,3 +1,8 @@
+## 0.30.81 — Complete editable native objective workspace
+
+- Folder homepage objective links now have an explicit canonical ID-and-path bridge opening an editable native Objective Manager dialog. Status, When and Due, People, Update, Add action, More, files and recent history are available without opening a Markdown tab. Existing action editor is reused through an exact parent-and-action bridge and refresh callback.
+- Native status/date/rename/other manager mutations refresh the objective modal through existing editor commands; all homepage routes check canonical identity.
+
 ## 0.30.80
 
 - Optional action estimated minutes in the canonical Action details form, Capture & Relate bridge and Weekly Planner cards/lane totals. Existing records do not need migration.

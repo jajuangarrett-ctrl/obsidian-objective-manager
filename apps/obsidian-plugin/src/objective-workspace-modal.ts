@@ -3,7 +3,10 @@ import { renderRelatedCaptures } from "./related-captures";
 import { renderActionWorkspaceButton, renderActionPeopleButton } from "./action-workspace-modal";
 import { renderChecklistOrderButton } from "./action-checklist-order";
 import { hiddenChecklistMessage, renderChecklistVisibilityToggles, visibleChecklistActions } from "./action-checklist-visibility";
-import { isConvertedOriginal } from "@fjg/task-core";
+import { canTransition, isConvertedOriginal, type TaskStatus } from "@fjg/task-core";
+import { OBJECTIVE_STATUS_CHOICES } from "./dashboard-model";
+import { renderObjectiveMoreMenu } from "./objective-more-menu";
+import { ConvertSubtasksModal } from "./subtask-modals";
 import { renderConversion } from "./conversion-ui";
 import { App, Component, MarkdownRenderer, Modal, Notice, TFile, TFolder } from "obsidian";
 import { statusLabel } from "@fjg/task-core";
@@ -96,10 +99,13 @@ export class ObjectiveWorkspaceContent {
       body.createEl("p",{text:`${isConvertedOriginal(task.record)?"Converted original":statusLabel(task.record.status)} · ${task.record.due?`Due ${task.record.due}`:"No due date"} · Updated ${task.record.updated_at.slice(0,10)}`,cls:"fjg-workspace-status"});
       body.createEl("code",{text:task.taskFile.path,cls:"fjg-workspace-path"});
       const controls=body.createDiv({cls:"fjg-workspace-controls"});
-      this.button(controls,"Open objective note",()=>void this.plugin.openTask(this.taskId));
-      if(!task.archived)this.button(controls,`People: ${(task.record.people||[]).join(", ")||"None"}`,()=>this.plugin.openPeoplePicker(this.taskId,()=>void this.render()));
-      this.button(controls,"Update",()=>this.plugin.openUpdateModal(this.taskId));
-      if(!task.archived)this.button(controls,"Add action",()=>this.plugin.openObjectiveActionModal(this.taskId,()=>void this.render()));
+      if (this.dialog) this.renderEditableControls(controls, task);
+      else {
+        this.button(controls,"Open objective note",()=>void this.plugin.openTask(this.taskId));
+        if(!task.archived)this.button(controls,`People: ${(task.record.people||[]).join(", ")||"None"}`,()=>this.plugin.openPeoplePicker(this.taskId,()=>void this.render()));
+        this.button(controls,"Update",()=>this.plugin.openUpdateModal(this.taskId));
+        if(!task.archived)this.button(controls,"Add action",()=>this.plugin.openObjectiveActionModal(this.taskId,()=>void this.render()));
+      }
       if(this.tab==="actions") {
         this.renderActions(body, task);
         return;
@@ -116,7 +122,75 @@ export class ObjectiveWorkspaceContent {
       renderObjectiveFileReviewActions(fileHeading, (mode) => this.plugin.openObjectiveFileReview(this.taskId, observedPath, mode),
         () => this.openChat(observedPath));
       this.renderFiles(body, service.objectiveFiles(this.taskId), true);
+      if (this.dialog) {
+        const history = body.createEl("details", { cls: "fjg-focus-history" });
+        history.createEl("summary", { text: "Recent updates" });
+        if (task.updatesFile) this.button(history, "Open full update log", () => this.runAppAction(observedPath, () => this.plugin.openTaskUpdates(this.taskId)));
+        if (!task.updates?.length) history.createEl("p", { text: "No updates yet." });
+        for (const update of (task.updates ?? []).slice(0, 20)) {
+          const entry = history.createEl("article", { cls: "fjg-app-history-entry" });
+          entry.createEl("strong", { text: [update.timestamp, update.actor].filter(Boolean).join(" · ") });
+          entry.createEl("p", { cls: "fjg-app-note-preview", text: previewText(update.text) });
+        }
+      }
     } catch(error){this.contentEl.createEl("p",{text:`Unable to open this objective: ${String(error)}`,cls:"fjg-workspace-error"});}
+  }
+
+  /** Native modal editor: same Objective Manager commands as its Home/details UI.
+   * The selected canonical ID and path are rechecked before invoking any editor.
+   * No independent form, markdown mutation or title-based lookup. */
+  private renderEditableControls(controls: HTMLElement, task: IndexedTask): void {
+    const plugin = this.plugin, id = this.taskId, path = task.taskFile.path;
+    const record = task.record;
+    const editable = canEditAppObjective(task), open = editable && record.status !== "completed";
+    const refresh = () => { if (!this.disposed) void this.render(); };
+    const guarded = (action: () => void | Promise<void>, editing = true) => () => this.runAppAction(path, action, editing);
+    this.button(controls, "Open objective note", guarded(() => plugin.openTask(id), false));
+    this.renderShowInFiles(controls, path);
+    this.button(controls, "Copy path", guarded(() => plugin.copyTaskFolderPath(id, { createMissing: false }), false));
+    if (!editable) return;
+    const status = controls.createEl("select", {
+      cls: "fjg-task-meta-control fjg-task-status-select",
+      attr: { "aria-label": `Status for ${record.title}` },
+    });
+    for (const next of OBJECTIVE_STATUS_CHOICES) if (canTransition(record.status, next))
+      status.createEl("option", { text: statusLabel(next), value: next });
+    status.value = record.status;
+    status.addEventListener("change", async () => {
+      const target = status.value as TaskStatus;
+      status.value = record.status;
+      status.disabled = true;
+      try {
+        this.assertAppTask(path, true);
+        const current = plugin.workspaceService.getById(id);
+        if (current.record.status !== record.status || !OBJECTIVE_STATUS_CHOICES.some(value => value === target) || !canTransition(current.record.status, target))
+          throw new Error("The objective status changed. Reopen or refresh before editing.");
+        await plugin.changeStatus(id, target);
+      } catch (error) { new Notice(error instanceof Error ? error.message : String(error)); }
+      finally { refresh(); }
+    });
+    if (open) {
+      this.button(controls, `People: ${(record.people || []).join(", ") || "None"}`, guarded(() => plugin.openPeoplePicker(id, refresh)))
+        .setAttribute("aria-label", `Choose People for ${record.title}`);
+      this.button(controls, record.scheduled_for ? `When ${record.scheduled_for}` : "Set When", guarded(() => plugin.openTaskWhenDateModal(id, refresh)))
+        .setAttribute("aria-label", `Change When date for ${record.title}`);
+      this.button(controls, record.due ? `Due ${record.due}` : "Add due date", guarded(() => plugin.openTaskDueDateModal(id, refresh)))
+        .setAttribute("aria-label", `Change due date for ${record.title}`);
+      this.button(controls, "Update", guarded(() => plugin.openUpdateModal(id, {appView:true}, refresh)));
+      this.button(controls, "Add action", guarded(() => plugin.openObjectiveActionModal(id, refresh, {appView:true})));
+    } else {
+      this.button(controls, "Reopen", guarded(async () => { await plugin.changeStatus(id, "restore"); refresh(); }));
+    }
+    renderObjectiveMoreMenu(controls, record.title, {
+      rename: guarded(() => plugin.openRenameTaskModal(id, refresh)),
+      move: guarded(() => plugin.openTaskRelocationModal(id, refresh)),
+      addFile: guarded(() => plugin.openTaskFileModal(id, refresh)),
+      convert: guarded(() => new ConvertSubtasksModal(this.app, plugin.workspaceService, refresh, id).open()),
+      complete: open ? guarded(() => plugin.openArchiveTaskModal(id, refresh)) : undefined,
+      remove: guarded(async () => { await plugin.openDeleteObjectiveModal(id, refresh); }),
+      openNote: guarded(() => plugin.openTask(id), false),
+      openFiles: () => { this.tab = "folder"; refresh(); }
+    });
   }
 
   private selectAppSection(section: AppDetailSection, fromShortcut = false): void {
@@ -264,14 +338,14 @@ export class ObjectiveWorkspaceContent {
       const row = parent.createEl("div", { cls: "fjg-workspace-action" });
       const check = row.createEl("input", { type: "checkbox", attr: { "aria-label": `Complete ${sub.title}` } });
       check.checked = sub.completed;
-      check.disabled = this.mobileOverview === "app" ? !canEditAppObjective(task) : task.archived;
+      check.disabled = this.dialog ? !canEditAppObjective(task) || task.record.status === "completed" : this.mobileOverview === "app" ? !canEditAppObjective(task) : task.archived;
       row.createSpan({ text: `${sub.title} · ${statusLabel(sub.status)}${sub.due ? ` · Due ${sub.due}` : ""}` });
       renderActionPeopleButton(row,task,sub,this.plugin,()=>void this.render());
       renderActionWorkspaceButton(row, task, sub, this.plugin);
       check.addEventListener("change", async () => {
         check.disabled = true;
         try {
-          if (this.mobileOverview === "app") this.assertAppTask(observedPath, true);
+          if (this.mobileOverview === "app" || this.dialog) this.assertAppTask(observedPath, true);
           await this.plugin.workspaceService.updateSubtask(this.taskId, sub.id, { status: check.checked ? "completed" : "do-soon" });
           void this.render();
           this.plugin.refreshDashboard();
@@ -315,7 +389,7 @@ function previewText(text: string): string {
 
 export class ObjectiveWorkspaceModal extends Modal {
   private workspace?: ObjectiveWorkspaceContent;
-  constructor(app: App, private readonly plugin: FjgTaskManagerPlugin, private readonly taskId: string, private readonly folder = false, private readonly actions = false) { super(app); }
+  constructor(app: App, private readonly plugin: FjgTaskManagerPlugin, private readonly taskId: string, private readonly folder = false, private readonly actions = false, private readonly onClosed?: () => void) { super(app); }
   onOpen(): void {
     this.modalEl.addClass("fjg-objective-workspace-shell");
     this.workspace = new ObjectiveWorkspaceContent(this.app, this.plugin, this.taskId, this.contentEl, title => this.setTitle(title), this.folder, this.actions, false,
@@ -325,5 +399,6 @@ export class ObjectiveWorkspaceModal extends Modal {
   onClose(): void {
     this.plugin.releaseObjectiveChatHost?.(this.modalEl);
     this.workspace?.dispose(); this.workspace = undefined;
+    this.onClosed?.();
   }
 }
